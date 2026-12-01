@@ -6,8 +6,8 @@
 // 숨긴 자산도 여기엔 다 보임 (흐리게) → 다시 보이게 할 수 있음.
 
 import { isRecvAcct } from "./recv.js?v=20261110c";
-const ICON = { cash: "💵", bank: "🏦", card: "💳", save: "🐷" };
-const GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축·투자"]];
+const ICON = { cash: "💵", bank: "🏦", card: "💳", save: "🐷", loan: "🧾" };
+const GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축·투자"], ["loan", "대출"]];
 
 export function mountAcctSet(root, env) {
   const { esc } = env;

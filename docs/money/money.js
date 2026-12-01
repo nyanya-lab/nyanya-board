@@ -28,7 +28,8 @@ export const MONEY_CATS = {
   transfer: ["생활비", "용돈", "데이트 통장", "저축", "기타"],
   expense: ["식비", "카페·간식", "장보기", "주거·관리비", "교통·차량", "통신", "데이트", "생필품", "쇼핑", "병원·약", "경조사", "공구·작업", "자기계발", "기타"]
 };
-export const ACCT_TYPES = { bank: "통장", card: "카드", cash: "현금", save: "저축" };
+export const ACCT_TYPES = { bank: "통장", card: "카드", cash: "현금", save: "저축", loan: "대출" };   // 🧾 대출 = 갚을 돈 (카드처럼 -로 잡힘, 결제일 없음 · 자산 탭 맨 아래, 2026-12-02 냐냐: 집 대출. 마이너스 통장은 그대로 통장)
+const OWE = (t) => t === "card" || t === "loan";   // 갚을 돈으로 적는 종류 (고치기 창에 + 금액으로)
 export const KIND_LABEL = { income: "수입", expense: "지출", transfer: "보낸 돈", move: "이체" };
 // 💱 화폐: 기본 원 (cur 없음). settings.currencies에 더한 화폐(달러·엔…)도 고를 수 있고, 원이 아닌 기록은 합계·잔액에서 빼고 금액만 그 화폐로 보여 줌
 export const isWon = (x) => !x || !x.cur || x.cur === "원";
@@ -430,7 +431,7 @@ export function balances(upTo) {
 }
 export const acctName = (id) => !id ? "자산 미지정" : S.accounts.has(id) ? S.accounts.get(id).name : "지운 자산";
 export const sortedAccts = () => rows(S.accounts).filter((a) => !a.hidden).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));   // 🙈 숨긴 자산은 목록·합계·고르는 칸에서 빼기 (냐냐 쪽에서 더함, 기록은 그대로)
-export const ACCT_ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷" };
+export const ACCT_ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷", loan: "🧾" };
 
 // 관리자(여자친구) 기기에선 지출·자산은 안 보이게 (예산 금액 · 수입 · 보낸 돈만). 화면에서만 숨김
 export function moneyAdminView() { return isAdminDevice(); }
@@ -536,7 +537,7 @@ export function renderMoney() {
 // ---------- 🏦 자산 탭: 왼쪽 목록(현금·통장·카드·저축 묶음, 합계, 접기) + 오른쪽 자세히 ----------
 // 자세히 = 그 달 입금·출금·합계·누적잔액 + 내역(줄마다 그때 잔액). 접은 묶음은 이 기기에 기억 (ukjin-as-fold)
 // 좁은 화면(≤1100px)은 목록만 → 자산을 누르면 자세히(ui.asOpen), [‹ 목록]으로 돌아감
-const AS_GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축"]];
+const AS_GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축"], ["loan", "대출"]];
 function lsGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } }
 function asFold() { try { return JSON.parse(lsGet(lsKey("as-fold")) || "{}") || {}; } catch (e) { return {}; } }
@@ -1169,7 +1170,7 @@ export function openAcct(id) {
   ac.id = id || null; ac.type = (a && a.type) || "bank";
   $("acTitle").textContent = a ? "자산 고치기" : "자산 추가";
   $("acName").value = a ? a.name : "";
-  $("acInit").value = a ? commaNum((ac.type === "card" ? -(Number(a.initial) || 0) : Number(a.initial) || 0) || "", true) : "";
+  $("acInit").value = a ? commaNum((OWE(ac.type) ? -(Number(a.initial) || 0) : Number(a.initial) || 0) || "", true) : "";
   const del = $("acDel"); del.hidden = !a; del.classList.remove("armed"); del.textContent = "이 자산 삭제"; delete del.dataset.armed;
   // 💳 카드 결제일·빠지는 통장·이용기간 (기본 전월 1일 ~ 전월 말일, 31 = 말일)
   const p = (a && a.pay) || {}, days = (max, last) => Array.from({ length: max }, (_, i) => i + 1).map((n) => `<option value="${n}">${n === 31 && last ? "말일" : n + "일"}</option>`).join("");
@@ -1183,8 +1184,9 @@ export function openAcct(id) {
 export function renderAcctForm() {
   document.querySelectorAll("#acTypeSeg button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === ac.type)));
   const card = ac.type === "card";
-  $("acInitLabel").textContent = card ? "지금 남아 있는 카드값 (원)" : "지금 잔액 (원)";
-  $("acHint").textContent = card ? "카드로 쓴 지출만큼 카드값이 늘고, 통장 → 카드 '이체'로 갚으면 줄어요." : "앞으로 이 자산으로 들어오고 나간 기록이 잔액에 반영돼요.";
+  const loan = ac.type === "loan";
+  $("acInitLabel").textContent = card ? "지금 남아 있는 카드값 (원)" : loan ? "지금 남은 대출금 (원)" : "지금 잔액 (원)";
+  $("acHint").textContent = card ? "카드로 쓴 지출만큼 카드값이 늘고, 통장 → 카드 '이체'로 갚으면 줄어요." : loan ? "대출 → 통장 '이체'로 받으면 늘고, 통장 → 대출 '이체'로 원금을 갚으면 줄어요. 이자는 지출로 적어요." : "앞으로 이 자산으로 들어오고 나간 기록이 잔액에 반영돼요.";
   $("acPay").hidden = !card;
 }
 
@@ -1409,7 +1411,7 @@ export function initMoney() {
     if (!ready()) return;
     const name = $("acName").value.trim(); if (!name) { toast("이름을 적어 주세요."); return; }
     const v = amtVal($("acInit"));
-    const doc = { name, type: ac.type, initial: ac.type === "card" ? -Math.abs(v) : v };
+    const doc = { name, type: ac.type, initial: OWE(ac.type) ? -Math.abs(v) : v };
     if (ac.type === "card") {   // 결제일을 정하면 그날부터 자동 이체 (정한 날 전 결제일은 건드리지 않음 — since)
       const day = parseInt($("acPayDay").value, 10) || 0, from = $("acPayFrom").value, old = (ac.id && (S.accounts.get(ac.id) || {}).pay) || {};
       if (day && !from) { toast("카드값이 빠지는 통장을 골라 주세요."); return; }
