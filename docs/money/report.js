@@ -9,7 +9,7 @@
 // f = { per(빠른 기간 이름, ""면 from~to 그대로), from, to, kinds[expense|income|move], accts[], cats["kind|분류" 또는 "kind|분류|소분류"], q, common all|only|no }
 
 const KIND = { expense: "지출", income: "수입", move: "이체" };
-const ATYPE = [["bank", "통장"], ["card", "카드"], ["cash", "현금"], ["save", "저축"]];
+const ATYPE = [["bank", "통장"], ["card", "카드"], ["cash", "현금"], ["save", "저축"], ["home", "집"], ["loan", "대출"]];   // 🏡 집·🧾 대출도 (2026-12-04, 전엔 대출 자산이 조건 창 자산 목록에서 빠졌음)
 const PERS = ["이번 달", "지난 달", "최근 3달", "올해", "작년", "최근 12달", "전체"];
 const pad = (n) => String(n).padStart(2, "0");
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

@@ -581,3 +581,7 @@ select:disabled { cursor: default; opacity: .6; }
 .dp-months button { border: 0; border-radius: 12px; padding: 12px 0; background: var(--sunk); color: inherit; font: inherit; cursor: pointer; }
 .dp-months button:hover { background: var(--coral-soft); }
 .dp-months button.on { background: var(--coral); color: #fff; font-weight: 700; }
+
+/* 🏡 자산 종류 6칸 (통장·카드·현금·저축·Mi Casa·대출, 2026-12-04) — 폰은 3칸씩 두 줄 */
+.seg.seg6 { grid-template-columns: repeat(6, 1fr); }
+@media (max-width: 720px) { #acTypeSeg.seg6 { grid-template-columns: repeat(3, 1fr); } }

@@ -6,15 +6,15 @@
 
 import { firebaseConfig } from "../firebase-config.js?v=20261020a";
 import { mountUri } from "../uri/uri.js?v=20261026e";
-import { bindMoney, initMoney, moneyAction, renderMoney, renderMoneyForm, renderCatEditor, editMoney, isWon, moneyCats, subOptions, MONEY_CATS, catKey, balances, subsOf, acctOptsHtml, ccOf, commonCatName, pieHtml, stRange, setChart, acctName, acctFlow, sortedAccts, txRow, mineOn, cntAmt, isSettleIn, monthTotals, planOf, curMonth, setMTab, lastAcct, rememberAcct } from "./money.js?v=20261202a";
+import { bindMoney, initMoney, moneyAction, renderMoney, renderMoneyForm, renderCatEditor, editMoney, isWon, moneyCats, subOptions, MONEY_CATS, catKey, balances, subsOf, acctOptsHtml, ccOf, commonCatName, pieHtml, stRange, setChart, acctName, acctFlow, sortedAccts, txRow, mineOn, cntAmt, isSettleIn, monthTotals, planOf, curMonth, setMTab, lastAcct, rememberAcct } from "./money.js?v=20261204a";
 import { mountRepeat } from "./repeat.js?v=20261111b";
-import { mountAcctSet } from "./acctset.js?v=20261202a";
+import { mountAcctSet } from "./acctset.js?v=20261204a";
 import { mountCcMigrate } from "./ccmigrate.js?v=20261021b";
 import { startVerCheck } from "../vercheck.js?v=20261022a";
-import { mountBalance } from "./balance.js?v=20261202a";
+import { mountBalance } from "./balance.js?v=20261204a";
 import { mountImport } from "./import.js?v=20261021b";
 import { mountCardImport } from "./cardimport.js?v=20261110c";
-import { mountReport } from "./report.js?v=20261110c";
+import { mountReport } from "./report.js?v=20261204a";
 import { mountSummary } from "./summary.js?v=20261110c";
 import { mountExtras } from "./extras.js?v=20261110c";
 import { mountPicker } from "./picker.js?v=20261110c";
@@ -333,7 +333,7 @@ const uri = mountUri($("uriRoot"), {
 const rv = mountRecv({ $, S, esc, moneyCats, won, act, rid, toast, render, today, shortDate, balances, sortedAccts, acctOptsHtml, lastAcct, rememberAcct, kind: () => ui.kind, backend: () => backend });
 // 🔎 내역 표 정렬·거르기 (머리줄 더블클릭, 폰은 표 위 버튼)
 const tf = mountTxFilter({ $, esc, won, toast, render, shortDate, acctName, ccOf, cntAmt, recvName: (id) => rv.nameOf(id) });
-bindMoney({ ls: "nyanya", $, DEFAULTS, S, act, amtVal, clone, closeDlg, commaNum, deepMerge, esc, isAdminDevice, moneyShort, monthLabel, openDlg, pad, partner, quietly, ready, render, rid, rows, shiftMonth, shortDate, shrinkPic, statTile, toast, today, ui, viewPic, won,
+bindMoney({ ls: "nyanya", typeNames: { home: "Mi Casa" }, $, DEFAULTS, S, act, amtVal, clone, closeDlg, commaNum, deepMerge, esc, isAdminDevice, moneyShort, monthLabel, openDlg, pad, partner, quietly, ready, render, rid, rows, shiftMonth, shortDate, shrinkPic, statTile, toast, today, ui, viewPic, won,
   give: false,   // 💝 줄 돈(욱진 보드 전용)은 안 씀
   tabTitles: { budget: "예산", spend: "내역", cal: "달력", assets: "자산", stats: "통계", report: "보고서", common: "공통", settings: "설정" },   // 위 제목 = 지금 탭 이름 (냐냐 요청)
   commonOpen: () => true,   // ❤️ 공통 탭·체크 칸은 늘 보임 (욱진 보드는 공개 전·관리자 기기면 숨김)
@@ -376,7 +376,7 @@ const sm = mountSummary($("sumPanel"), { ls: "nyanya", S, esc, won, isWon, ccOf,
 const rpt = mountReport($("reportRoot"), { ls: "nyanya", S, backend: () => backend, summary: sm, extras: ex, toast, esc, won, isWon, acctName, subs: subsOf, chart: setChart, pie: pieHtml, txRow: (x) => txRow(x, false), mineOn, cntAmt, isSettleIn,
   accts: () => sortedAccts(), cats: (k) => { const c = (S.settings.moneyCats || {})[k]; return (c && c.length ? c : MONEY_CATS[k] || []).slice(); } });
 // 🏦 자산 관리 (가계부 설정 탭) — 이름 · 계좌번호 · 메모 · 🙈 숨기기
-const ak = mountAcctSet($("acctSetPanel"), { S, backend: () => backend, toast, act, esc, rows });
+const ak = mountAcctSet($("acctSetPanel"), { S, backend: () => backend, toast, act, esc, rows, typeNames: { home: "Mi Casa" } });
 // ⚙ 설정 탭 안 작은 탭: 분류 · 자산 · 반복 · 가져오기 · 화폐 (이 기기에 기억)
 function setSubTab(k) {
   const ks = ["cat", "acct", "repeat", "import", "cur"]; if (!ks.includes(k)) k = "cat";

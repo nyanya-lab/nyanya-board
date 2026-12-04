@@ -28,7 +28,7 @@ export const MONEY_CATS = {
   transfer: ["생활비", "용돈", "데이트 통장", "저축", "기타"],
   expense: ["식비", "카페·간식", "장보기", "주거·관리비", "교통·차량", "통신", "데이트", "생필품", "쇼핑", "병원·약", "경조사", "공구·작업", "자기계발", "기타"]
 };
-export const ACCT_TYPES = { bank: "통장", card: "카드", cash: "현금", save: "저축", loan: "대출" };   // 🧾 대출 = 갚을 돈 (카드처럼 -로 잡힘, 결제일 없음 · 자산 탭 맨 아래, 2026-12-02 냐냐: 집 대출. 마이너스 통장은 그대로 통장)
+export const ACCT_TYPES = { bank: "통장", card: "카드", cash: "현금", save: "저축", home: "집", loan: "대출" };   // 🏡 집 = 집에 넣은 돈(매매대금·부대비용·인테리어 등, 저축으로 안 셈 — 묶음 이름은 env.typeNames로 바꿈, 냐냐 "Mi Casa", 2026-12-04) · 🧾 대출 = 갚을 돈 (카드처럼 -로 잡힘, 결제일 없음 · 자산 탭 맨 아래, 2026-12-02 냐냐: 집 대출. 마이너스 통장은 그대로 통장)
 const OWE = (t) => t === "card" || t === "loan";   // 갚을 돈으로 적는 종류 (고치기 창에 + 금액으로)
 export const KIND_LABEL = { income: "수입", expense: "지출", transfer: "보낸 돈", move: "이체" };
 // 💱 화폐: 기본 원 (cur 없음). settings.currencies에 더한 화폐(달러·엔…)도 고를 수 있고, 원이 아닌 기록은 합계·잔액에서 빼고 금액만 그 화폐로 보여 줌
@@ -431,7 +431,7 @@ export function balances(upTo) {
 }
 export const acctName = (id) => !id ? "자산 미지정" : S.accounts.has(id) ? S.accounts.get(id).name : "지운 자산";
 export const sortedAccts = () => rows(S.accounts).filter((a) => !a.hidden).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));   // 🙈 숨긴 자산은 목록·합계·고르는 칸에서 빼기 (냐냐 쪽에서 더함, 기록은 그대로)
-export const ACCT_ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷", loan: "🧾" };
+export const ACCT_ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷", home: "🏡", loan: "🧾" };
 
 // 관리자(여자친구) 기기에선 지출·자산은 안 보이게 (예산 금액 · 수입 · 보낸 돈만). 화면에서만 숨김
 export function moneyAdminView() { return isAdminDevice(); }
@@ -537,7 +537,8 @@ export function renderMoney() {
 // ---------- 🏦 자산 탭: 왼쪽 목록(현금·통장·카드·저축 묶음, 합계, 접기) + 오른쪽 자세히 ----------
 // 자세히 = 그 달 입금·출금·합계·누적잔액 + 내역(줄마다 그때 잔액). 접은 묶음은 이 기기에 기억 (ukjin-as-fold)
 // 좁은 화면(≤1100px)은 목록만 → 자산을 누르면 자세히(ui.asOpen), [‹ 목록]으로 돌아감
-const AS_GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축"], ["loan", "대출"]];
+const AS_GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축"], ["home", "집"], ["loan", "대출"]];
+const grpName = (t, label) => (E.typeNames && E.typeNames[t]) || label;   // 묶음 이름 (보드마다 바꿀 수 있게)
 function lsGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 무시 */ } }
 function asFold() { try { return JSON.parse(lsGet(lsKey("as-fold")) || "{}") || {}; } catch (e) { return {}; } }
@@ -576,7 +577,7 @@ function renderAssets(all, bal) {
     const dues = card ? list.map((a) => cardDue(a, owedOf(a)) || { due: owedOf(a), open: 0, none: true }) : [];
     const two = (l1, v1, l2, v2) => `<span class="as-cp"><span><small>${l1}</small><b class="won minus">${v1}</b></span><span><small>${l2}</small><b class="won minus">${v2}</b></span></span>`;
     return `<div class="as-group t-${t}"><button type="button" class="as-gh" data-act="asFold" data-k="${t}" aria-expanded="${!shut}">` +
-      `<span>${ACCT_ICON[t]} ${label}<small>${list.length}</small><i class="as-chev" aria-hidden="true"></i></span>` +
+      `<span>${ACCT_ICON[t]} ${grpName(t, label)}<small>${list.length}</small><i class="as-chev" aria-hidden="true"></i></span>` +
       (card ? two("결제예정", won(dues.reduce((s2, d) => s2 + d.due, 0)), "미결제", won(dues.reduce((s2, d) => s2 + d.open, 0))) : `<b class="won${sg(sum)}">${won(sum)}</b>`) + "</button>" +
       (shut ? "" : list.map((a, i) => { const v = bal[a.id] || 0, d = dues[i];
         return `<button type="button" class="as-row${a.id === sel ? " on" : ""}" data-act="asSel" data-id="${esc(a.id)}" aria-pressed="${a.id === sel}"><span class="as-name">${esc(a.name)}${a.number ? `<small class="as-num">${esc(a.number)}</small>` : ""}</span>` +   // 냐냐: 계좌번호 (accounts.number)
@@ -1027,7 +1028,7 @@ export function acctOptsHtml(list, cur, keepRecv) {
   if (E.recv && !keepRecv) list = list.filter((a) => a.id === cur || !E.recv.zero(a.id));   // 🤲 받을 돈 0원은 고르는 칸에서도 숨김
   return AS_GROUPS.map(([t, label]) => {
     const g = list.filter((a) => (ACCT_TYPES[a.type] ? a.type : "bank") === t); if (!g.length) return "";
-    return `<optgroup label="${label}">${g.map((a) => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</optgroup>`;
+    return `<optgroup label="${esc(grpName(t, label))}">${g.map((a) => `<option value="${esc(a.id)}"${a.id === cur ? " selected" : ""}>${esc(acctLabel(a))}</option>`).join("")}</optgroup>`;
   }).join("");
 }
 // 돈 기록 폼: 종류에 맞게 자산·분류 칸 바꾸기

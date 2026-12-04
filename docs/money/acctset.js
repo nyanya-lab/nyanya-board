@@ -6,8 +6,8 @@
 // 숨긴 자산도 여기엔 다 보임 (흐리게) → 다시 보이게 할 수 있음.
 
 import { isRecvAcct } from "./recv.js?v=20261110c";
-const ICON = { cash: "💵", bank: "🏦", card: "💳", save: "🐷", loan: "🧾" };
-const GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축·투자"], ["loan", "대출"]];
+const ICON = { cash: "💵", bank: "🏦", card: "💳", save: "🐷", home: "🏡", loan: "🧾" };
+const GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["save", "저축·투자"], ["home", "집"], ["loan", "대출"]];
 
 export function mountAcctSet(root, env) {
   const { esc } = env;
@@ -18,7 +18,7 @@ export function mountAcctSet(root, env) {
     root.innerHTML = `<div class="panel-head"><div><h3>🏦 자산 관리</h3><span class="muted small">이름 · 계좌번호 · 메모를 고치고, 안 쓰는 자산은 🙈로 숨겨요 (숨겨도 예전 기록은 그대로). 계좌번호·메모는 자산 탭 목록과 자산별 보기에 보여요.${hid ? ` 지금 숨긴 자산 ${hid}개.` : ""}</span></div></div>
       <div class="ak-list">${GROUPS.map(([t, label]) => {
         const list = all.filter((a) => (ICON[a.type] ? a.type : "bank") === t); if (!list.length) return "";
-        return `<div class="ak-gh">${ICON[t]} ${label} ${list.length}</div>` + list.map((a) => `<div class="ak-row${a.hidden ? " hid" : ""}">
+        return `<div class="ak-gh">${ICON[t]} ${(env.typeNames && env.typeNames[t]) || label} ${list.length}</div>` + list.map((a) => `<div class="ak-row${a.hidden ? " hid" : ""}">
           <span aria-hidden="true">${ICON[a.type] || "🏦"}</span>
           <input type="text" data-ak="name" data-id="${esc(a.id)}" value="${esc(a.name)}" maxlength="30" aria-label="${esc(a.name)} 이름">
           <input type="text" class="ak-num" data-ak="number" data-id="${esc(a.id)}" value="${esc(a.number || "")}" maxlength="40" placeholder="계좌번호" aria-label="${esc(a.name)} 계좌번호">

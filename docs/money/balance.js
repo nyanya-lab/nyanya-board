@@ -6,8 +6,8 @@
 // 숨기기: accounts.hidden = true → 자산 목록·합계·고르는 칸에서 빠짐 (기록은 그대로, 그 기록을 고칠 땐 그 자산이 보임)
 // 2026-10-21: 자산 탭 맨 아래 → 가계부 설정 '자산' 칸으로 옮김. 🙈는 바로 위 '🏦 자산 관리'(acctset.js)에 있어서 여기선 뺌 (숨긴 자산은 안 보임)
 
-const ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷", loan: "🧾" };
-const ORDER = ["cash", "bank", "card", "save", "loan"];
+const ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷", home: "🏡", loan: "🧾" };
+const ORDER = ["cash", "bank", "card", "save", "home", "loan"];
 
 export function mountBalance(root, env) {
   const { esc, won, toast, act } = env;
