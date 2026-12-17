@@ -55,12 +55,21 @@ export function mountCardImport(root, env) {
   const st = { rows: null, acct: null, pick: {}, merge: {}, splits: {}, busy: false };   // pick[i] = { on, cat, sub } (사람이 바꾼 것), merge[묶음] = 합치기 켬/끔, splits[i] = { n, rows: [{ k, amt }] } 나눠 적기 (마지막 줄 = 나머지)
   const cards = () => [...env.S.accounts.entries()].filter(([, a]) => a && a.type === "card" && !a.hidden);
   const defAcct = () => { const cs = cards(); return (cs.find(([, a]) => /^bc/i.test(a.name || "")) || cs[0] || [null])[0]; };
-  // 가게별로 마지막에 적은 분류 (같은 이름 → 꼬리 뗀 이름)
+  // 가게별로 전에 적은 분류 (같은 이름 → 꼬리 뗀 이름)
+  //   2026-12-18 냐냐: 제주 여행 때 택시를 ❤️ 공통 › 여행으로 적었더니 그 뒤 평소 택시도 여행으로 잡힘 →
+  //   ✈️ 여행으로 적은 건(한 번뿐인 일) 빼고, 최근 5번 중 제일 많이 적은 분류 (같으면 나중 것). 여행으로만 적은 가게는 빈칸
   function lastCats() {
     const exact = {}, loose = {};
+    const isTrip = (g) => /여행/.test(`${g.cat} ${g.sub} ${g.ccat} ${g.csub}`);
     [...env.S.money.values()].filter((x) => x && (x.kind === "expense" || !x.kind) && x.note && x.cat && !x.recvTo && !x.recvOf).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0))
-      .forEach((x) => { const g = { cat: x.cat, sub: x.sub || "", common: !!x.common, ccat: x.ccat || "", csub: x.csub || "" }; exact[norm(x.note)] = g; loose[shopKey(x.note)] = g; });
-    return (shop) => exact[norm(shop)] || loose[shopKey(shop)] || null;
+      .forEach((x) => { const g = { cat: x.cat, sub: x.sub || "", common: !!x.common, ccat: x.ccat || "", csub: x.csub || "" }; if (isTrip(g)) return; (exact[norm(x.note)] ||= []).push(g); (loose[shopKey(x.note)] ||= []).push(g); });
+    const pick = (list) => {
+      if (!list) return null;
+      const recent = list.slice(-5), key = (g) => [g.cat, g.sub, g.common, g.ccat, g.csub].join("|"), n = {};
+      recent.forEach((g) => { n[key(g)] = (n[key(g)] || 0) + 1; });
+      return recent.reduce((best, g) => (n[key(g)] >= n[key(best)] ? g : best), recent[0]);
+    };
+    return (shop) => pick(exact[norm(shop)]) || pick(loose[shopKey(shop)]) || null;
   }
   // 이미 있는 것 찾기 → 각 승인에 have: "id" | "same" | "sum:n" | null
   function view() {

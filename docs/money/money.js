@@ -724,13 +724,21 @@ function renderTx(m, r) {
   if (E.txFilter) E.txFilter.bar(items);
   [...txSel].forEach((id) => { if (!items.some((x) => x.id === id)) txSel.delete(id); });
   $("txSel").hidden = !txSel.size;
-  $("txSel").innerHTML = txSel.size ? `<span><b>${txSel.size}개</b> 골랐어요</span><button class="btn small danger-txt ghost" type="button" data-act="txDel">선택 삭제</button><button class="btn small ghost" type="button" data-act="txSelNone">고르기 취소</button>` : "";
+  $("txSel").innerHTML = txSel.size ? `<span><b>${txSel.size}개</b> 골랐어요${selSumHtml(items)}</span><button class="btn small danger-txt ghost" type="button" data-act="txDel">선택 삭제</button><button class="btn small ghost" type="button" data-act="txSelNone">고르기 취소</button>` : "";
   const all = items.length && items.every((x) => txSel.has(x.id));
   $("txList").innerHTML = !S.loaded ? '<p class="muted small">불러오는 중…</p>'
     : !items.length && items0.length ? '<p class="muted small" style="margin:8px 0">조건에 맞는 기록이 없어요. 위에서 조건을 풀어 보세요.</p>'
     : !items.length ? `<p class="muted small" style="margin:8px 0">${lab} ${f === "all" ? "" : TX_KINDS.find(([k]) => k === f)[1] + " "}기록이 없어요. 오른쪽 아래 ＋로 기록해요.</p>`
     : `<div class="tx-row tx-th"><label class="tx-ck"><input type="checkbox" data-txall ${all ? "checked" : ""} aria-label="모두 고르기"></label>${E.txFilter ? E.txFilter.head() : '<span>날짜</span><span>자산</span><span>분류</span><span>소분류</span><span class="tx-amt">금액</span><span>내용</span><span>메모</span>'}</div>` +
       items.map((x) => txRow(x, true)).join("");
+}
+// ☐ 고른 줄 합계 (2026-12-18 냐냐 요청): 줄에 보이는 금액 그대로 더함 (💑 내 몫 보기와 상관없이), 한 종류면 '합계', 섞이면 지출·수입·이체 따로, 외화는 빼고 건수만
+function selSumHtml(items) {
+  const s = { expense: [0, 0], income: [0, 0], move: [0, 0] }; let fx = 0;
+  items.forEach((x) => { if (!txSel.has(x.id)) return; if (!isWon(x)) { fx++; return; } const k = x.kind === "income" || x.kind === "move" ? x.kind : "expense"; s[k][0]++; s[k][1] += Number(x.amount) || 0; });
+  const ks = Object.keys(s).filter((k) => s[k][0]);
+  const parts = ks.length === 1 ? [`합계 <b class="mono">${wonN(s[ks[0]][1])}</b>`] : ks.map((k) => `${{ expense: "지출", income: "수입", move: "이체" }[k]} <b class="mono">${wonN(s[k][1])}</b>`);
+  return (parts.length ? " · " + parts.join(" · ") : "") + (fx ? ` <span class="muted">(외화 ${fx}건 빼고)</span>` : "");
 }
 // 내역 한 줄 (ck = ☐ 고르기 칸 같이) — 지출 탭 · 통계 탭이 같이 씀
 export function txRow(x, ck, o = {}) {   // o.d = 이 자산 쪽에서 본 +/− (자산 화면), o.bal = 금액 밑 그때 잔액
