@@ -1180,6 +1180,7 @@ export function openAcct(id) {
   $("acTitle").textContent = a ? "자산 고치기" : "자산 추가";
   $("acName").value = a ? a.name : "";
   $("acInit").value = a ? commaNum((OWE(ac.type) ? -(Number(a.initial) || 0) : Number(a.initial) || 0) || "", true) : "";
+  if ($("acMemo")) $("acMemo").value = (a && a.memo) || "";   // 📝 메모 칸 (2026-12-18 냐냐, 화면에 #acMemo가 있는 보드만 — 자산 관리 칸과 같은 accounts.memo)
   const del = $("acDel"); del.hidden = !a; del.classList.remove("armed"); del.textContent = "이 자산 삭제"; delete del.dataset.armed;
   // 💳 카드 결제일·빠지는 통장·이용기간 (기본 전월 1일 ~ 전월 말일, 31 = 말일)
   const p = (a && a.pay) || {}, days = (max, last) => Array.from({ length: max }, (_, i) => i + 1).map((n) => `<option value="${n}">${n === 31 && last ? "말일" : n + "일"}</option>`).join("");
@@ -1421,6 +1422,7 @@ export function initMoney() {
     const name = $("acName").value.trim(); if (!name) { toast("이름을 적어 주세요."); return; }
     const v = amtVal($("acInit"));
     const doc = { name, type: ac.type, initial: OWE(ac.type) ? -Math.abs(v) : v };
+    if ($("acMemo")) { const memo = $("acMemo").value.trim(); if (ac.id) doc.memo = memo || null; else if (memo) doc.memo = memo; }
     if (ac.type === "card") {   // 결제일을 정하면 그날부터 자동 이체 (정한 날 전 결제일은 건드리지 않음 — since)
       const day = parseInt($("acPayDay").value, 10) || 0, from = $("acPayFrom").value, old = (ac.id && (S.accounts.get(ac.id) || {}).pay) || {};
       if (day && !from) { toast("카드값이 빠지는 통장을 골라 주세요."); return; }
