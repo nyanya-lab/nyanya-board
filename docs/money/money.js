@@ -425,7 +425,7 @@ export function balances(upTo) {
     const amt = Number(x.amount) || 0;
     if (x.kind === "income") { if (x.account in b) b[x.account] += amt; }
     else if (x.kind === "move") { if (x.account in b) b[x.account] -= amt; if (x.toAccount in b) b[x.toAccount] += amt; }
-    else if (x.account in b) b[x.account] -= amt;
+    else { if (x.account in b) b[x.account] -= amt; if (x.loanTo in b) b[x.loanTo] += Number(x.principal) || 0; }   // 🧾 원리금 지출 중 원금 → 그만큼 대출이 줄어듦 (loanSync)
   });
   return b;
 }
@@ -552,6 +552,7 @@ export function acctFlow(id) {
     const amt = Number(x.amount) || 0; let d = 0;
     if (x.kind === "move") { if (x.account === id) d -= amt; if (x.toAccount === id) d += amt; }
     else if (x.account === id) d = x.kind === "income" ? amt : -amt;
+    if (x.kind !== "income" && x.kind !== "move" && x.loanTo === id) d += Number(x.principal) || 0;   // 🧾 원리금의 원금 = 대출 쪽 +
     if (d) out.push({ ...x, id: mid, d });
   });
   return out.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0));
@@ -753,7 +754,7 @@ export function txRow(x, ck, o = {}) {   // o.d = 이 자산 쪽에서 본 +/−
               const neg = Number(x.amount) < 0, plus = kind === "income" ? !neg : kind === "move" ? null : neg;
               return `<span class="tx-amt won ${x.recvTo || x.recvOf ? "tx-rv" : plus == null ? "" : plus ? "plus" : "minus"}">${amtText(x)}</span>`;   // 냐냐: +·- 기호 없이 색으로만, 직접 -로 적은 것만 -
             })()) +
-          `<span class="tx-m">${esc(x.memo || "")}</span><span class="tx-n">${x.note ? esc(x.note) : ""}${n ? ` <span class="m-mark">📷${n > 1 ? n : ""}</span>` : ""}</span></div>`;
+          `<span class="tx-m">${esc(x.memo || "")}</span><span class="tx-n">${x.loanTo && x.principal ? `<span class="m-mark" title="이 중 대출 원금">🧾 원금 ${won(x.principal)}</span> ` : ""}${x.note ? esc(x.note) : ""}${n ? ` <span class="m-mark">📷${n > 1 ? n : ""}</span>` : ""}</span></div>`;
 }
 
 // ---------- 📅 가계부 달력: 위 칸 전체 · 수입 · 지출 (💝 준 돈은 지출에, 이체는 안 보임), 칸마다 +수입 · −지출 · 합계 ----------
@@ -1114,7 +1115,23 @@ export function renderMoneyForm(fill) {
   if (!$("mDate").value) $("mDate").value = today();
   if (E.recSplit) E.recSplit.sync();
   if (E.recv) E.recv.formSync(fill || rv0 || undefined);   // 🤲 받을 돈 칸 (recv.js), 종류를 바꿨다 돌아오면 원래 이름으로
+  loanSync(fill);
 }
+// 🧾 대출 원금 (2026-12-18 냐냐): 원리금을 지출 한 건으로 적으면서 그중 원금만큼 대출 잔액을 줄임 → 기록 loanTo(대출 자산 id)·principal(원금).
+//   지출·예산·통계엔 전체 금액 그대로(냐냐: '원리금도 지출'), 잔액만 balances·acctFlow에서 원금을 대출 쪽 +로. 칸(#mLoanWrap)은 화면에 있는 보드만,
+//   대출 자산이 있고 분류·소분류에 '원리금'·'상환'이 들어가거나 이미 원금을 적었을 때만 보임
+const LOAN_RE = /원리금|상환/;
+function loanSync(fill) {
+  const w = $("mLoanWrap"); if (!w) return;
+  const sel = $("mLoanTo"), amt = $("mLoanAmt");
+  if (fill) amt.value = fill.principal ? commaNum(fill.principal) : "";
+  const cur = fill ? fill.loanTo || "" : sel.value;
+  const loans = rows(S.accounts).filter((a) => a.type === "loan" && (!a.hidden || a.id === cur)).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  sel.innerHTML = '<option value="">대출 고르기</option>' + loans.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
+  sel.value = loans.some((a) => a.id === cur) ? cur : "";
+  w.hidden = !(ui.kind === "expense" && !ccOn() && loans.length && (LOAN_RE.test(`${$("mCat").value} ${$("mSub").value}`) || amt.value || sel.value));
+}
+function loanClear() { if ($("mLoanWrap")) { $("mLoanAmt").value = ""; $("mLoanTo").value = ""; $("mLoanWrap").hidden = true; } }
 export function editMoney(id) {
   const x0 = S.money.get(id); if (x0 && x0.recvOf && S.money.has(x0.recvOf)) id = x0.recvOf;   // 🤲 받을 돈 짝을 누르면 실제 지출을 고침
   const x = S.money.get(id); if (!x) return;
@@ -1128,7 +1145,7 @@ export function resetMoneyForm() {
   ui.mEdit = null; $("mAmount").value = ""; $("mMemo").value = ""; $("mDate").value = today();
   $("mSub").value = ""; $("mNote").value = ""; $("mCur").value = "원"; setMPics([]);
   if ($("mCommon")) $("mCommon").checked = false;
-  $("mCat").value = "";
+  $("mCat").value = ""; loanClear();
   if (E.recv) E.recv.clear();
   closeDrawer();
   renderMoney();
@@ -1149,6 +1166,7 @@ function drawerClosed() {
   ui.asFor = null;
   if (E.recv) E.recv.clear();   // 🤲 저장 안 하고 닫으면 다음 기록에 안 남게
   if ($("mCommon")) $("mCommon").checked = false;   // 💙도 같이
+  loanClear();   // 🧾 대출 원금도
   if (ui.mEdit) resetMoneyForm();
 }
 // 저장한 기록이 보이는 달: 보통은 그 날짜의 달. 자산 탭에서 결제일 정한 카드를 보는 중이면 결제 달
@@ -1312,9 +1330,9 @@ export function initMoney() {
   let downOn = null;
   document.addEventListener("pointerdown", (ev) => { downOn = ev.target; }, true);
   document.addEventListener("click", (ev) => { if (ev.target instanceof HTMLDialogElement && downOn && downOn !== ev.target) ev.stopImmediatePropagation(); }, true);
-  $("mCat").addEventListener("change", () => { $("mSub").innerHTML = ccOn() ? ccSubOptions($("mCat").value, "") : subOptions(ui.kind, $("mCat").value, ""); salaryHint(); });
+  $("mCat").addEventListener("change", () => { $("mSub").innerHTML = ccOn() ? ccSubOptions($("mCat").value, "") : subOptions(ui.kind, $("mCat").value, ""); salaryHint(); loanSync(); });
   if ($("mCommon")) $("mCommon").addEventListener("change", () => renderMoneyForm());   // 🏷 ❤️ 체크하면 분류 칸이 공통 분류로 (냐냐)
-  $("mSub").addEventListener("change", () => { if ($("mSub").value === "__add") askNewSub(ui.kind, $("mCat").value, $("mSub")); });
+  $("mSub").addEventListener("change", () => { if ($("mSub").value === "__add") askNewSub(ui.kind, $("mCat").value, $("mSub")); loanSync(); });
   // ▦ 다건입력: 구분 바꾸면 그 줄 칸 다시, Enter = 아래 칸 (마지막 줄이면 줄 더), 붙여넣기
   $("bulkBody").addEventListener("change", (ev) => {
     const t = ev.target, tr = t.closest("tr"), kind = tr && tr.querySelector('[data-c="kind"]').value;
@@ -1381,6 +1399,13 @@ export function initMoney() {
       memo: $("mMemo").value.trim(), note: $("mNote").value.trim() || null, account, toAccount,
       common: k === "expense" && $("mCommon") && $("mCommon").checked ? true : null, ccat: null, csub: null };
     if (E.recv) { doc.recvTo = rv; if (rv) { doc.cat = E.recv.storeCat(); doc.sub = null; } }
+    const lw = $("mLoanWrap"), principal = lw && !lw.hidden && k === "expense" ? amtVal($("mLoanAmt")) : 0, loanTo = principal ? $("mLoanTo").value : "";   // 🧾 대출 원금 (loanSync)
+    if (principal) {
+      if (!loanTo) { toast("원금을 갚은 대출을 골라 주세요."); $("mLoanTo").focus(); return; }
+      if (principal < 0 || principal > amount) { toast("원금은 금액보다 클 수 없어요."); $("mLoanAmt").focus(); return; }
+      if (sp || rv || cur) { toast("대출 원금은 나눠 적기·받을 돈·외화와 같이 쓸 수 없어요."); return; }
+    }
+    doc.loanTo = loanTo || null; doc.principal = loanTo ? principal : null;
     if (k === "expense" && ccOn()) { doc.ccat = doc.cat; doc.csub = doc.sub; doc.cat = commonCatName(); doc.sub = null; }   // 🏷 공통 분류 → ccat·csub, 내 분류는 '💙 공통비용'
     rememberAcct(k, account); if (k === "move") rememberAcct("moveTo", toAccount);
     const editing = ui.mEdit && S.money.has(ui.mEdit), id0 = editing ? ui.mEdit : null, old = editing ? S.money.get(id0).pics || {} : {};

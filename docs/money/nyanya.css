@@ -5,6 +5,9 @@
 .m-common { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--coral-soft); cursor: pointer; font-size: 14px; }
 .m-common input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--coral); flex: none; }
 .m-common-mark { font-size: 12px; }
+/* 🧾 대출 원금 (원리금 지출, money.js loanSync) */
+.m-loan { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: var(--blue-soft); }
+.m-loan .row { margin: 0; }
 
 /* ❤️ 공통 탭 (../uri/uri.js가 그림) */
 .m-common-view { display: block; }
