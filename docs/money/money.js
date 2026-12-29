@@ -590,7 +590,7 @@ function renderAssets(all, bal) {
   // 냐냐: 🤝 공동 자산(accounts.joint, 데이트통장 등)은 내 자산·부채·합계에서 빼고 맨 아래 '🤝 공동' 묶음으로 따로 (기록 칸에선 그대로 고를 수 있음)
   // 🤲 받을 돈 자산은 잔액 0원이면 목록에서 숨김 (보고 있는 동안은 그대로, recv.js)
   const accts = all.filter((a) => inNet(a) && !(a.inst && a.id !== ui.asSel && !bal[a.id]) && !(E.recv && a.id !== ui.asSel && E.recv.zero(a.id))), joints = all.filter((a) => a.joint), offs = all.filter((a) => a.noNet && !a.joint);
-  // 맨 아래 따로 묶음: 🤝 공동 · 🧱 순자산 제외 (내 합계에 안 들어감)
+  // 맨 아래 따로 묶음: 🤝 공동 (내 합계에 안 들어감)
   const side = (k, title, list, note) => {
     if (!list.length) return "";
     const shut = !!fold[k], sum = list.reduce((s2, a) => s2 + (bal[a.id] || 0), 0);
@@ -606,19 +606,20 @@ function renderAssets(all, bal) {
   $("assetTotal").hidden = !accts.length;
   $("assetTotal").innerHTML = `<div><span>자산</span><b class="won plus">${won(A0)}</b></div><div><span>부채</span><b class="won minus">${won(D0)}</b></div><div><span>합계</span><b class="won${sg(A0 - D0)}">${won(A0 - D0)}</b></div>`;
   $("acctList").innerHTML = (accts.length ? `<button type="button" class="as-all${sel === "__all" ? " on" : ""}" data-act="asSel" data-id="__all" aria-pressed="${sel === "__all"}"><span>전체<small>${accts.length}</small></span><b class="won${sg(total)}">${won(total)}</b></button>` : "") + (accts.length ? AS_GROUPS.map(([t, label]) => {
-    const list = accts.filter((a) => (ACCT_TYPES[a.type] ? a.type : "bank") === t); if (!list.length) return "";
+    const list = accts.filter((a) => (ACCT_TYPES[a.type] ? a.type : "bank") === t), off = offs.filter((a) => (ACCT_TYPES[a.type] ? a.type : "bank") === t); if (!list.length && !off.length) return "";   // 🧱 순자산 제외는 자기 묶음 안 아래쪽에 따로, 묶음 합계엔 안 들어감
     const card = t === "card", shut = !!fold[t], sum = list.reduce((s2, a) => s2 + (card ? owedOf(a) : bal[a.id] || 0), 0);
     // 💳 카드는 결제일 기준 두 칸: 결제예정(다음 결제일에 빠질 돈) · 미결제(그 뒤 이용기간에 쓰는 중). 결제일을 안 정했으면 갚을 카드값 전체를 결제예정 칸에
     const dues = card ? list.map((a) => cardDue(a, owedOf(a)) || { due: owedOf(a), open: 0, none: true }) : [];
     const two = (l1, v1, l2, v2) => `<span class="as-cp"><span><small>${l1}</small><b class="won minus">${v1}</b></span><span><small>${l2}</small><b class="won minus">${v2}</b></span></span>`;
     return `<div class="as-group t-${t}"><button type="button" class="as-gh" data-act="asFold" data-k="${t}" aria-expanded="${!shut}">` +
-      `<span>${ACCT_ICON[t]} ${grpName(t, label)}<small>${list.length}</small><i class="as-chev" aria-hidden="true"></i></span>` +
+      `<span>${ACCT_ICON[t]} ${grpName(t, label)}<small>${list.length + off.length}</small><i class="as-chev" aria-hidden="true"></i></span>` +
       (card ? two("결제예정", won(dues.reduce((s2, d) => s2 + d.due, 0)), "미결제", won(dues.reduce((s2, d) => s2 + d.open, 0))) : `<b class="won${sg(sum)}">${won(sum)}</b>`) + "</button>" +
       (shut ? "" : list.map((a, i) => { const v = bal[a.id] || 0, d = dues[i];
         return `<button type="button" class="as-row${a.id === sel ? " on" : ""}" data-act="asSel" data-id="${esc(a.id)}" aria-pressed="${a.id === sel}"><span class="as-name">${esc(a.name)}${a.number ? `<small class="as-num">${esc(a.number)}</small>` : ""}</span>` +   // 냐냐: 계좌번호 (accounts.number)
           (card ? `<span class="as-cp"><b class="won${d.due ? " minus" : ""}">${won(d.due)}</b><b class="won${d.open ? " minus" : ""}">${d.none ? "-" : won(d.open)}</b></span>` : `<b class="won${sg(v)}">${won(v)}</b>`) + "</button>";
-      }).join("")) + "</div>";
-  }).join("") + side("joint", "🤝 공동", joints, "내 합계엔 안 들어가요 · 공통 탭 🏦 공동 자산에서 같이 봐요") + side("off", "🧱 순자산 제외", offs, "집에 들인 돈처럼 이미 쓴 돈이에요. 얼마 썼는지만 보고 합계엔 안 들어가요") : '<p class="muted small" style="margin:0">통장·카드·현금을 추가하면 어디서 쓰고 어디로 들어왔는지 기록하고, 자산마다 잔액을 볼 수 있어요.</p>');
+      }).join("") + (off.length ? `<div class="as-off-h"><span>🧱 순자산 제외</span><b class="won">${won(off.reduce((s2, a) => s2 + (bal[a.id] || 0), 0))}</b></div>` + off.map((a) =>
+        `<button type="button" class="as-row as-off${a.id === sel ? " on" : ""}" data-act="asSel" data-id="${esc(a.id)}" aria-pressed="${a.id === sel}"><span class="as-name">${esc(a.name)}${a.number ? `<small class="as-num">${esc(a.number)}</small>` : ""}</span><b class="won">${won(bal[a.id] || 0)}</b></button>`).join("") : "")) + "</div>";
+  }).join("") + side("joint", "🤝 공동", joints, "내 합계엔 안 들어가요 · 공통 탭 🏦 공동 자산에서 같이 봐요") : '<p class="muted small" style="margin:0">통장·카드·현금을 추가하면 어디서 쓰고 어디로 들어왔는지 기록하고, 자산마다 잔액을 볼 수 있어요.</p>');
   $("asGrid").classList.toggle("as-open", !!ui.asOpen && !!sel);
   renderAssetDetail(sel);
 }
