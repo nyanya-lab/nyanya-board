@@ -605,3 +605,10 @@ select:disabled { cursor: default; opacity: .6; }
 /* 🏡 자산 종류 6칸 (통장·카드·현금·저축·Mi Casa·대출, 2026-12-04) — 폰은 3칸씩 두 줄 */
 .seg.seg6 { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 720px) { #acTypeSeg.seg6 { grid-template-columns: repeat(3, 1fr); } }
+
+/* 📝 내용 칸 추천 목록: 늘 칸 바로 밑 (app.js memoSug, 2026-12-29) */
+.mm-wrap { position: relative; }
+.mm-sug { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 5; box-sizing: border-box; max-height: 216px; overflow: auto; overscroll-behavior: contain; padding: 4px; background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(23, 32, 51, .16); }
+.mm-sug[hidden] { display: none; }
+.mm-sug button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.mm-sug button:hover, .mm-sug button[aria-selected="true"] { background: var(--coral-soft); }

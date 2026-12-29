@@ -179,7 +179,7 @@ function render() {
   fitPanels();
 }
 // ✈️ 내용 칸 자동완성: 예전에 쓴 여행 이름 (소분류가 '여행…'이고 숫자로 시작하는 내용 — '2026 상해'처럼, 최근 것 먼저) — 공통 탭 여행 묶음이 같은 이름으로 묶여서
-let tripKey = "";
+let memoNames = [];
 function tripList() {
   // 최근 2년에 쓴 내용 전부 (2026-12-29 냐냐: 2년 것만, 종류 구분 없이) — 여행 이름 먼저, 그다음 최근에 쓴 순
   const t0 = today(), cut = `${+t0.slice(0, 4) - 2}${t0.slice(4)}`, seen = new Map();
@@ -188,9 +188,39 @@ function tripList() {
     const trip = (/^여행/.test(x.sub || "") || /^(\S+\s)?여행$/.test(x.ccat || "")) && /^\d/.test(n), o = seen.get(n) || { d: "", trip: false };
     seen.set(n, { d: x.date > o.d ? x.date : o.d, trip: o.trip || trip });
   });
-  const names = [...seen].sort((a, b) => b[1].trip - a[1].trip || b[1].d.localeCompare(a[1].d)).map(([n]) => n), key = names.join("|");
-  if (key === tripKey) return; tripKey = key;
-  $("tripNames").innerHTML = names.map((n) => `<option value="${esc(n)}">`).join("");
+  const names = [...seen].sort((a, b) => b[1].trip - a[1].trip || b[1].d.localeCompare(a[1].d)).map(([n]) => n);
+  memoNames = names;
+}
+// 추천 목록은 늘 칸 바로 밑에 (크롬 datalist는 목록이 길면 옆에 떠서 직접 그림, 2026-12-29 냐냐). 누르거나 글자를 치면 열림, ↑↓ Enter Esc
+{
+  const inp = $("mMemo"), box = $("memoSug"); let on = -1, list = [];
+  const hide = () => { box.hidden = true; on = -1; inp.setAttribute("aria-expanded", "false"); inp.removeAttribute("aria-activedescendant"); };
+  const show = () => {
+    const q = inp.value.trim().toLowerCase();
+    list = memoNames.filter((n) => !q || n.toLowerCase().includes(q)).slice(0, 50); on = -1;
+    if (!list.length || (list.length === 1 && list[0].toLowerCase() === q)) { hide(); return; }
+    box.innerHTML = list.map((n, i) => `<button type="button" role="option" tabindex="-1" id="memoSug${i}" data-i="${i}" aria-selected="false">${esc(n)}</button>`).join("");
+    box.hidden = false; box.scrollTop = 0; inp.setAttribute("aria-expanded", "true");
+  };
+  const pick = (i) => { inp.value = list[i]; hide(); };
+  const move = (d) => {
+    on = (on + d + list.length) % list.length;
+    [...box.children].forEach((b, i) => b.setAttribute("aria-selected", String(i === on)));
+    const b = box.children[on]; inp.setAttribute("aria-activedescendant", b.id);
+    if (b.offsetTop < box.scrollTop) box.scrollTop = b.offsetTop; else if (b.offsetTop + b.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = b.offsetTop + b.offsetHeight - box.clientHeight;
+  };
+  inp.addEventListener("click", show); inp.addEventListener("input", show); inp.addEventListener("blur", hide);
+  box.addEventListener("mousedown", (e) => e.preventDefault());   // 고르는 동안 칸에서 안 빠져나가게
+  box.addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) pick(+b.dataset.i); });
+  inp.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;   // 한글 조합 중
+    const open = !box.hidden;
+    if (e.key === "ArrowDown") { e.preventDefault(); if (!open) show(); if (!box.hidden) move(1); }
+    else if (!open) return;
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(on < 0 ? 0 : -1); }
+    else if (e.key === "Enter" && on >= 0) { e.preventDefault(); pick(on); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hide(); }
+  });
 }
 // 🤝 공동 자산(accounts.joint) → 공통 저장소 joint/ 에 복사 (공통 탭 🏦 공동 자산에서 둘이 같이 봄, 기록은 냐냐만 — 2026-10-26 냐냐와 정함)
 //   자산 = {name, type, initial, number, memo}, 기록 = 그 자산에 들고 난 돈 {acct, date, d(+들어옴/−나감), kind, cat, sub, memo, note, other(상대 자산), at}
