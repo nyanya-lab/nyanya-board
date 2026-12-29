@@ -224,11 +224,19 @@ export const cardValue = (n) => /카드$/.test(n || "") ? n + "값" : (n || "카
 export function dayInMonth(m, d) { const last = new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate(); return `${m}-${pad(Math.min(d, last))}`; }
 export function cardPayPlan(p, m) { return { date: dayInMonth(m, p.day), from: dayInMonth(shiftMonth(m, p.fm ?? -1), p.fd || 1), to: dayInMonth(shiftMonth(m, p.tm ?? -1), p.td || 31) }; }
 export function cardSpent(id, from, to) { let s = 0; S.money.forEach((x) => { if ((x.kind === "expense" || !x.kind) && isWon(x) && x.account === id && x.date >= from && x.date <= to) s += Number(x.amount) || 0; }); return s; }
+// 이용기간 끝(to) 뒤에 이 카드로 쓴 돈. 💳 할부는 그날이 온 회차만 (아직 안 온 회차는 '할부' 자산에 있음, 이체로 적은 할부도 셈)
+function cardOpen(id, to) {
+  let s = 0; const t = today(), io = instOn();
+  S.money.forEach((x) => {
+    if (!isWon(x) || x.account !== id || !(x.date > to)) return;
+    if (x.inst && io ? x.date <= t : x.kind === "expense" || !x.kind) s += Number(x.amount) || 0;
+  });
+  return s;
+}
 // 카드값 이체 금액 = 결제예정(자산 탭과 같은 셈): 지금 카드값(갚을 돈) − 그 이용기간 끝(to) 뒤에 쓴 돈(미결제)
 //   → 지난 결제 때 덜 내거나 더 낸 것·이용기간 지난 기록을 고친 것(환불 등)도 저절로 들어감 (2026-11-18 냐냐: 전엔 이용기간 기록 합만이라 9월분 환불이 안 빠짐)
 export function cardPayAmt(id, to) {
-  const owed = Math.max(0, -(balances()[id] || 0)); let open = 0;
-  S.money.forEach((x) => { if ((x.kind === "expense" || !x.kind) && isWon(x) && x.account === id && x.date > to) open += Number(x.amount) || 0; });
+  const owed = Math.max(0, -(balances()[id] || 0)), open = cardOpen(id, to);
   return Math.max(0, owed - Math.min(open, owed));
 }
 export function syncCardPays() {
@@ -304,7 +312,7 @@ export function cardDue(a, owed) {
   const t = today(), m0 = t.slice(0, 7);
   let m = m0, pl = cardPayPlan(p, m0);
   if (pl.to >= t) { m = shiftMonth(m0, -1); pl = cardPayPlan(p, m); }
-  let open = 0; S.money.forEach((x) => { if ((x.kind === "expense" || !x.kind) && isWon(x) && x.account === a.id && x.date > pl.to) open += Number(x.amount) || 0; });
+  const open = cardOpen(a.id, pl.to);
   return { m, ...pl, open: Math.min(open, Math.max(0, owed)), due: Math.max(0, owed - open) };
 }
 function payCardNow(id) {
@@ -417,15 +425,22 @@ export function monthTotals(m, range) {   // range = {from, to} 이면 그 기�
   return r;
 }
 // 자산별 잔액: 시작 잔액 + 들어온 돈 − 나간 돈 (카드는 음수 = 갚을 카드값). upTo = 그 날까지만
+// 💳 할부 (2026-12-29 냐냐, 편한가계부처럼 (1/12) + 남은 할부는 부채로): 회차마다 기록 한 건, 날짜는 산 날부터 한 달씩
+//   기록 inst = { g 묶음, i 회차, n 개월, d 산 날, t 전체 금액 }. 아직 안 온 회차는 카드값이 아니라 '할부' 자산(accounts/installment, inst: true)의 빚으로 잡히고,
+//   그날이 되면 저절로 카드값으로 넘어감 (기록을 옮기지 않고 잔액 셈에서만). 이체 할부(카드 → 집 가전)는 받는 자산엔 산 날 전액.
+export const INST_ID = "installment";
+const instOn = () => S.accounts.has(INST_ID);   // 자산을 지웠으면 다 카드값으로
+const instList = (g) => rows(S.money).filter((x) => x.inst && x.inst.g === g).sort((a, b) => a.inst.i - b.inst.i);
 export function balances(upTo) {
-  const b = {};
+  const b = {}, ref = upTo || today(), io = instOn();
   S.accounts.forEach((a, id) => { b[id] = Number(a.initial) || 0; });
   S.money.forEach((x) => {
-    if (!isWon(x) || (upTo && x.date > upTo)) return;
-    const amt = Number(x.amount) || 0;
+    const it = io && x.inst;
+    if (!isWon(x) || (upTo && (it ? it.d : x.date) > upTo)) return;
+    const amt = Number(x.amount) || 0, from = it && x.date > ref ? INST_ID : x.account;
     if (x.kind === "income") { if (x.account in b) b[x.account] += amt; }
-    else if (x.kind === "move") { if (x.account in b) b[x.account] -= amt; if (x.toAccount in b) b[x.toAccount] += amt; }
-    else { if (x.account in b) b[x.account] -= amt; if (x.loanTo in b) b[x.loanTo] += Number(x.principal) || 0; }   // 🧾 원리금 지출 중 원금 → 그만큼 대출이 줄어듦 (loanSync)
+    else if (x.kind === "move") { if (from in b) b[from] -= amt; if (x.toAccount in b) b[x.toAccount] += amt; }
+    else { if (from in b) b[from] -= amt; if (x.loanTo in b) b[x.loanTo] += Number(x.principal) || 0; }   // 🧾 원리금 지출 중 원금 → 그만큼 대출이 줄어듦 (loanSync)
   });
   return b;
 }
@@ -546,15 +561,24 @@ function asFold() { try { return JSON.parse(lsGet(lsKey("as-fold")) || "{}") || 
 export function asSelected() { return S.accounts.has(ui.asSel) ? ui.asSel : "__all"; }
 // 이 자산에 들고 난 돈 (d: + 들어옴 / − 나감), 날짜 → 넣은 순서
 export function acctFlow(id) {
-  const out = [];
+  const out = [], t = today(), io = instOn(), sums = {};
+  // 💳 할부: 산 날 한 줄로 묶어 보여 줌 (할부 자산엔 남은 돈 −, 이체로 산 자산엔 전액 +)
+  const lump = (x, mid, d) => { const o = sums[x.inst.g] ||= { d: 0, x: null }; o.d += d; if (!o.x || x.inst.i < o.x.inst.i) o.x = { ...x, id: mid }; };
   S.money.forEach((x, mid) => {
     if (!isWon(x)) return;
     const amt = Number(x.amount) || 0; let d = 0;
+    if (io && x.inst) {
+      if (x.kind === "move" && x.toAccount === id) lump(x, mid, amt);
+      if (id === INST_ID) { if (x.date > x.inst.d) { lump(x, mid, -amt); if (x.date <= t) out.push({ ...x, id: mid, d: amt }); } return; }
+      if (x.account === id && x.date <= t) out.push({ ...x, id: mid, d: -amt });
+      return;
+    }
     if (x.kind === "move") { if (x.account === id) d -= amt; if (x.toAccount === id) d += amt; }
     else if (x.account === id) d = x.kind === "income" ? amt : -amt;
     if (x.kind !== "income" && x.kind !== "move" && x.loanTo === id) d += Number(x.principal) || 0;   // 🧾 원리금의 원금 = 대출 쪽 +
     if (d) out.push({ ...x, id: mid, d });
   });
+  Object.values(sums).forEach(({ d, x }) => { if (d) out.push({ ...x, date: x.inst.d, d, inst: null, memo: `${x.memo ? x.memo + " " : ""}(${x.inst.n}개월 할부)` }); });
   return out.sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.createdAt || 0) - (b.createdAt || 0));
 }
 // 그 달에 보여 줄 기간: 보통은 달력 한 달. 결제일을 정한 카드는 결제일 기준 = 그 달에 빠지는 카드값의 이용기간 (date = 결제일)
@@ -563,7 +587,7 @@ const ymdDot = (s) => `${s.slice(2, 4)}.${+s.slice(5, 7)}.${+s.slice(8)}`;   // 
 function renderAssets(all, bal) {
   // 냐냐: 🤝 공동 자산(accounts.joint, 데이트통장 등)은 내 자산·부채·합계에서 빼고 맨 아래 '🤝 공동' 묶음으로 따로 (기록 칸에선 그대로 고를 수 있음)
   // 🤲 받을 돈 자산은 잔액 0원이면 목록에서 숨김 (보고 있는 동안은 그대로, recv.js)
-  const accts = all.filter((a) => !a.joint && !(E.recv && a.id !== ui.asSel && E.recv.zero(a.id))), joints = all.filter((a) => a.joint);
+  const accts = all.filter((a) => !a.joint && !(a.inst && a.id !== ui.asSel && !bal[a.id]) && !(E.recv && a.id !== ui.asSel && E.recv.zero(a.id))), joints = all.filter((a) => a.joint);
   const fold = asFold(), sel = asSelected(), owedOf = (a) => Math.max(0, -(bal[a.id] || 0));
   const total = accts.reduce((s2, a) => s2 + (bal[a.id] || 0), 0);
   const owed = accts.filter((a) => a.type === "card").reduce((s2, a) => s2 + owedOf(a), 0);
@@ -754,7 +778,7 @@ export function txRow(x, ck, o = {}) {   // o.d = 이 자산 쪽에서 본 +/−
               const neg = Number(x.amount) < 0, plus = kind === "income" ? !neg : kind === "move" ? null : neg;
               return `<span class="tx-amt won ${x.recvTo || x.recvOf ? "tx-rv" : plus == null ? "" : plus ? "plus" : "minus"}">${amtText(x)}</span>`;   // 냐냐: +·- 기호 없이 색으로만, 직접 -로 적은 것만 -
             })()) +
-          `<span class="tx-m">${esc(x.memo || "")}</span><span class="tx-n">${x.loanTo && x.principal ? `<span class="m-mark" title="이 중 대출 원금">🧾 원금 ${won(x.principal)}</span> ` : ""}${x.note ? esc(x.note) : ""}${n ? ` <span class="m-mark">📷${n > 1 ? n : ""}</span>` : ""}</span></div>`;
+          `<span class="tx-m${x.inst ? " has-inst" : ""}">${x.inst ? `<span>${esc(x.memo || "")}</span> <span class="m-inst" title="할부 ${x.inst.i}회차">(${x.inst.i}/${x.inst.n})</span>` : esc(x.memo || "")}</span><span class="tx-n">${x.loanTo && x.principal ? `<span class="m-mark" title="이 중 대출 원금">🧾 원금 ${won(x.principal)}</span> ` : ""}${x.note ? esc(x.note) : ""}${n ? ` <span class="m-mark">📷${n > 1 ? n : ""}</span>` : ""}</span></div>`;
 }
 
 // ---------- 📅 가계부 달력: 위 칸 전체 · 수입 · 지출 (💝 준 돈은 지출에, 이체는 안 보임), 칸마다 +수입 · −지출 · 합계 ----------
@@ -1034,6 +1058,7 @@ function mFormActive() { const p = $("moneyPanel"); return $("mDrawer").open || 
 // 자산 고르는 칸 (냐냐 쪽에서 더함, 편한가계부처럼): 자산 탭과 같은 순서로 현금 · 통장 · 카드 · 저축 묶음, 이름_계좌번호
 export const acctLabel = (a) => a.name + (a.number ? "_" + a.number : "");
 export function acctOptsHtml(list, cur, keepRecv) {
+  list = list.filter((a) => !a.inst || a.id === cur);   // 💳 '할부' 자산은 저절로 셈하는 자리라 고르는 칸엔 없음
   if (E.recv && !keepRecv) list = list.filter((a) => a.id === cur || !E.recv.zero(a.id));   // 🤲 받을 돈 0원은 고르는 칸에서도 숨김
   return AS_GROUPS.map(([t, label]) => {
     const g = list.filter((a) => (ACCT_TYPES[a.type] ? a.type : "bank") === t); if (!g.length) return "";
@@ -1116,7 +1141,46 @@ export function renderMoneyForm(fill) {
   if (E.recSplit) E.recSplit.sync();
   if (E.recv) E.recv.formSync(fill || rv0 || undefined);   // 🤲 받을 돈 칸 (recv.js), 종류를 바꿨다 돌아오면 원래 이름으로
   loanSync(fill);
+  repDraw();
 }
+// 🔁 날짜 옆 [반복] (2026-12-29 냐냐, 편한가계부처럼): 안 함 | 매월 반복(설정 › 반복 규칙을 같이 만듦) | 할부(개월 수 → 회차마다 기록). 칸(#mRepWrap)이 있는 보드만
+//   이미 적은 기록도 고치기에서 할부·반복으로 바꿀 수 있음. 할부 기록을 고칠 땐 어디까지 고칠지(이 회차·이후·전체) 고름 — 삭제도 같이
+const REP = { open: false, mode: "", n: 12, scope: "one" }, INST_MAX = 60;
+const instOf = () => { const x = ui.mEdit && S.money.get(ui.mEdit); return x && x.inst ? x : null; };
+const instScope = (x) => { const l = instList(x.inst.g); return REP.scope === "all" ? l : l.filter((y) => y.inst.i === x.inst.i || (REP.scope === "rest" && y.inst.i > x.inst.i)); };
+const instDate = (d, i) => dayInMonth(shiftMonth(d.slice(0, 7), i - 1), +d.slice(8));
+const instAmts = (total, n) => { const v = Math.floor(total / n); return Array.from({ length: n }, (_, i) => i ? v : total - v * (n - 1)); };   // 나머지는 첫 달에
+const repModes = () => ui.kind === "transfer" ? [] : [["", "안 함"], ["month", "🔁 매월 반복"]].concat(ui.kind === "income" ? [] : [["inst", "💳 할부"]]);
+function repInfo() {
+  const el = $("mRepInfo"); if (!el) return;
+  const d = $("mDate").value || today(), a = amtVal($("mAmount"));
+  if (REP.mode === "month") el.textContent = `매월 ${+d.slice(8)}일마다 저절로 적혀요. 그만할 땐 설정 › 반복에서.`;
+  else if (!(REP.n >= 2 && REP.n <= INST_MAX)) el.textContent = `개월 수는 2~${INST_MAX}개월로 적어 주세요.`;
+  else { const v = instAmts(Math.max(0, a), REP.n); el.textContent = `${a > 0 ? `위 금액이 전체 → 한 달 ${won(v[1])}${v[0] !== v[1] ? ` (첫 달 ${won(v[0])})` : ""} · ` : "위 금액 칸엔 전체 금액 · "}${monthLabel(d.slice(0, 7))} ~ ${monthLabel(instDate(d, REP.n).slice(0, 7))}. 남은 할부는 부채로 잡혀요.`; }
+  $("mRepBtn").textContent = REP.mode === "month" ? "🔁 매월" : REP.mode === "inst" ? `💳 ${REP.n || "?"}개월` : "🔁 반복";
+}
+function repDraw() {
+  const w = $("mRepWrap"), btn = $("mRepBtn"); if (!w || !btn) return;
+  const x = instOf(), ed = ui.mEdit && S.money.get(ui.mEdit), modes = repModes();
+  if (!modes.some(([k]) => k === REP.mode)) REP.mode = "";
+  if (x) {
+    const l = instList(x.inst.g), sum = l.reduce((t, y) => t + (Number(y.amount) || 0), 0), left = l.filter((y) => y.date > today()), rest = l.filter((y) => y.inst.i > x.inst.i).length;
+    btn.hidden = true; w.hidden = false;
+    w.innerHTML = `<p class="small" style="margin:0"><b>💳 할부 ${x.inst.i}/${x.inst.n}</b> · 전체 ${won(sum)} · 남은 할부 ${won(left.reduce((t, y) => t + (Number(y.amount) || 0), 0))} (${left.length}번)</p>` +
+      `<div class="seg" role="group" aria-label="고칠 회차">${[["one", "이 회차만"], ["rest", `이후도 (${rest + 1}번)`], ["all", `전체 (${l.length}번)`]].map(([k, t]) => `<button type="button" data-act="mRepScope" data-k="${k}" aria-pressed="${REP.scope === k}">${t}</button>`).join("")}</div>` +
+      '<p class="small muted" style="margin:0">고치거나 지울 회차예요. 날짜는 이 회차만 바뀌어요.</p>';
+    return;
+  }
+  const rule = ed && ed.repeat && (S.settings.moneyRepeat || {})[ed.repeat];
+  btn.hidden = !modes.length || !!rule; btn.setAttribute("aria-expanded", String(REP.open));
+  if (rule) { w.hidden = false; w.innerHTML = `<p class="small" style="margin:0">🔁 매월 ${esc(rule.day)}일 반복 중 <span class="muted">· 그만할 땐 설정 › 반복에서</span></p>`; return; }
+  w.hidden = !modes.length || !REP.open;
+  w.innerHTML = `<div class="seg${modes.length === 2 ? " seg2" : ""}" role="group" aria-label="반복">${modes.map(([k, t]) => `<button type="button" data-act="mRepMode" data-k="${k}" aria-pressed="${REP.mode === k}">${t}</button>`).join("")}</div>` +
+    (REP.mode === "inst" ? `<div class="m-rep-n"><label class="small">개월 수 <input type="number" id="mRepN" min="2" max="${INST_MAX}" inputmode="numeric" value="${REP.n || ""}"></label>${[3, 6, 10, 12].map((n) => `<button type="button" class="chip" data-act="mRepN" data-n="${n}">${n}</button>`).join("")}</div>` : "") +
+    (REP.mode ? '<p class="small muted" id="mRepInfo" style="margin:0"></p>' : "");
+  btn.textContent = "🔁 반복"; repInfo();
+}
+function repClear() { Object.assign(REP, { open: false, mode: "", n: 12, scope: "one" }); const d = $("mDelete"); if (d) { d.classList.remove("armed"); d.textContent = "이 기록 삭제"; delete d.dataset.armed; } if ($("mRepWrap")) repDraw(); }
 // 🧾 대출 원금 (2026-12-18 냐냐): 원리금을 지출 한 건으로 적으면서 그중 원금만큼 대출 잔액을 줄임 → 기록 loanTo(대출 자산 id)·principal(원금).
 //   지출·예산·통계엔 전체 금액 그대로(냐냐: '원리금도 지출'), 잔액만 balances·acctFlow에서 원금을 대출 쪽 +로. 칸(#mLoanWrap)은 화면에 있는 보드만,
 //   대출 자산이 있고 분류·소분류에 '원리금'·'상환'이 들어가거나 이미 원금을 적었을 때만 보임
@@ -1132,6 +1196,30 @@ function loanSync(fill) {
   w.hidden = !(ui.kind === "expense" && !ccOn() && loans.length && (LOAN_RE.test(`${$("mCat").value} ${$("mSub").value}`) || amt.value || sel.value));
 }
 function loanClear() { if ($("mLoanWrap")) { $("mLoanAmt").value = ""; $("mLoanTo").value = ""; $("mLoanWrap").hidden = true; } }
+// 저장할 칸들: 매월 반복 = 이 기록 + 규칙(이번 달은 이미 적은 걸로) · 할부 = 회차마다 기록 + '할부' 자산(처음 한 번) · 할부 고치기 = 고른 회차에 바뀐 칸만
+function repPatch(mode, doc, id0, x0) {
+  const patch = {}, now = Date.now(), put = (id, d, isNew) => { if (isNew) patch[`money/${id}`] = { ...d, createdAt: d.createdAt || now }; else for (const [k, v] of Object.entries(d)) patch[`money/${id}/${k}`] = v; };
+  if (x0) {
+    const { date, pics, settle, ...rest } = doc, diff = {}, list = instScope(x0).filter((y) => y.id !== x0.id);
+    for (const [k, v] of Object.entries(rest)) if ((v || null) !== (x0[k] || null)) diff[k] = v;
+    put(id0, doc); list.forEach((y) => put(y.id, diff));
+    return { patch, id: id0, msg: list.length ? `💳 할부 ${list.length + 1}번을 고쳤어요.` : "고쳤어요." };
+  }
+  const g = rid();
+  if (mode === "month") {
+    const id = id0 || `rm-${g}`, m = doc.date.slice(0, 7);
+    put(id, { ...doc, repeat: g }, !id0);
+    patch[`settings/moneyRepeat/${g}`] = { kind: doc.kind, amount: doc.amount, day: +doc.date.slice(8), account: doc.account, toAccount: doc.toAccount, cat: doc.cat, sub: doc.sub, memo: doc.memo, note: doc.note, common: doc.common, ccat: doc.ccat, csub: doc.csub, from: m, at: now, made: { [m]: true } };
+    return { patch, id, msg: `🔁 매월 ${+doc.date.slice(8)}일 반복으로 적었어요.` };
+  }
+  const n = REP.n, id = id0 || `in-${g}-1`;
+  instAmts(doc.amount, n).forEach((amount, i) => {
+    const d = { ...doc, amount, date: instDate(doc.date, i + 1), inst: { g, i: i + 1, n, d: doc.date, t: doc.amount } };
+    if (i) put(`in-${g}-${i + 1}`, { ...d, pics: null, settle: null }, true); else put(id, d, !id0);
+  });
+  if (!instOn()) patch[`accounts/${INST_ID}`] = { name: "할부", type: "loan", initial: 0, inst: true, memo: "남은 할부 (저절로 셈)", createdAt: now };
+  return { patch, id, msg: `💳 ${n}개월 할부로 적었어요.` };
+}
 export function editMoney(id) {
   const x0 = S.money.get(id); if (x0 && x0.recvOf && S.money.has(x0.recvOf)) id = x0.recvOf;   // 🤲 받을 돈 짝을 누르면 실제 지출을 고침
   const x = S.money.get(id); if (!x) return;
@@ -1145,7 +1233,7 @@ export function resetMoneyForm() {
   ui.mEdit = null; $("mAmount").value = ""; $("mMemo").value = ""; $("mDate").value = today();
   $("mSub").value = ""; $("mNote").value = ""; $("mCur").value = "원"; setMPics([]);
   if ($("mCommon")) $("mCommon").checked = false;
-  $("mCat").value = ""; loanClear();
+  $("mCat").value = ""; loanClear(); repClear();
   if (E.recv) E.recv.clear();
   closeDrawer();
   renderMoney();
@@ -1166,7 +1254,7 @@ function drawerClosed() {
   ui.asFor = null;
   if (E.recv) E.recv.clear();   // 🤲 저장 안 하고 닫으면 다음 기록에 안 남게
   if ($("mCommon")) $("mCommon").checked = false;   // 💙도 같이
-  loanClear();   // 🧾 대출 원금도
+  loanClear(); if (!ui.mEdit) repClear();   // 🧾 대출 원금 · 🔁 반복 칸도
   if (ui.mEdit) resetMoneyForm();
 }
 // 저장한 기록이 보이는 달: 보통은 그 날짜의 달. 자산 탭에서 결제일 정한 카드를 보는 중이면 결제 달
@@ -1184,6 +1272,7 @@ function shownMonth(doc) {
 // 자산 화면 ＋: 그 자산이 골라진 지출 기록 (수입·보낸 돈·이체로 바꿔도 그 자산 그대로)
 function asAdd(id) {
   if (!S.accounts.has(id)) return;
+  if (S.accounts.get(id).inst) { txAdd(); return; }   // 💳 할부 자산엔 직접 안 적음
   ui.mEdit = null; ui.kind = "expense"; ui.asFor = id;
   $("mAmount").value = ""; $("mMemo").value = ""; $("mDate").value = today(); setMPics([]);
   renderMoneyForm({ account: id });
@@ -1376,6 +1465,7 @@ export function initMoney() {
   $("mDrawer").addEventListener("close", drawerClosed);
   $("mDrawer").addEventListener("cancel", (ev) => { ev.preventDefault(); closeDrawer(); });   // Esc
   $("mDrawer").addEventListener("click", (ev) => { if (ev.target === ev.currentTarget) closeDrawer(); });
+  $("moneyForm").addEventListener("input", (ev) => { if (ev.target.id === "mRepN") REP.n = parseInt(ev.target.value, 10) || 0; if (/^(mRepN|mAmount|mDate)$/.test(ev.target.id)) repInfo(); });
   $("moneyForm").addEventListener("submit", (ev) => {
     ev.preventDefault();
     if (!ready()) return;
@@ -1394,6 +1484,7 @@ export function initMoney() {
     if (k === "move" && (!account || !toAccount)) { toast("이체는 보내는 곳과 받는 곳을 골라 주세요."); return; }
     if (k === "move" && account === toAccount) { toast("보내는 곳과 받는 곳이 같아요."); return; }
     if (isSalary() && !mPics.length && !confirm("📄 월급명세서 사진을 아직 안 붙였어요.\n사진 없이 저장할까요? ([취소]를 누르면 돌아가서 붙일 수 있어요)")) return;
+    const inst0 = instOf(), rm = $("mRepWrap") && !inst0 ? REP.mode : "";   // 🔁 매월 반복 · 💳 할부
     const cur = $("mCur").value && $("mCur").value !== "원" && $("mCur").value !== "__add" ? $("mCur").value : null;
     const doc = { kind: k, amount: sp ? sp.left : amount, date, cat: k === "move" ? null : $("mCat").value, sub: k === "move" || !$("mSub").value || $("mSub").value === "__add" ? null : $("mSub").value, cur,
       memo: $("mMemo").value.trim(), note: $("mNote").value.trim() || null, account, toAccount,
@@ -1406,6 +1497,18 @@ export function initMoney() {
       if (sp || rv || cur) { toast("대출 원금은 나눠 적기·받을 돈·외화와 같이 쓸 수 없어요."); return; }
     }
     doc.loanTo = loanTo || null; doc.principal = loanTo ? principal : null;
+    if (rm || inst0) {
+      const what = rm === "month" ? "반복" : "할부";
+      if (sp || rv || cur || principal || (k === "move" && $("mSettle") && !$("mSettleWrap").hidden && $("mSettle").checked)) { toast(`${what}은 나눠 적기·받을 돈·외화·대출 원금·정산과 같이 쓸 수 없어요.`); return; }
+      if (!account) { toast(rm === "month" ? "자산을 골라 주세요." : "할부로 산 카드를 골라 주세요."); $("mAcct").focus(); return; }
+      if (what === "할부") {
+        if (k !== "expense" && k !== "move") { toast("할부는 지출이나 이체만 돼요."); return; }
+        if ((S.accounts.get(account) || {}).type !== "card") { toast("할부는 카드로 낸 것만 돼요."); $("mAcct").focus(); return; }
+        if (amount < 0) { toast("할부 금액은 마이너스로 적을 수 없어요."); return; }
+        if (!inst0 && !(REP.n >= 2 && REP.n <= INST_MAX && amount >= REP.n)) { toast(`개월 수를 2~${INST_MAX}개월로 적어 주세요.`); if ($("mRepN")) $("mRepN").focus(); return; }
+        if (inst0 && k !== (inst0.kind || "expense") && REP.scope !== "all") { toast("할부를 지출↔이체로 바꾸려면 '전체'를 골라 주세요."); return; }
+      }
+    }
     if (k === "expense" && ccOn()) { doc.ccat = doc.cat; doc.csub = doc.sub; doc.cat = commonCatName(); doc.sub = null; }   // 🏷 공통 분류 → ccat·csub, 내 분류는 '💙 공통비용'
     rememberAcct(k, account); if (k === "move") rememberAcct("moveTo", toAccount);
     const editing = ui.mEdit && S.money.has(ui.mEdit), id0 = editing ? ui.mEdit : null, old = editing ? S.money.get(id0).pics || {} : {};
@@ -1427,8 +1530,9 @@ export function initMoney() {
     const gone = Object.keys(old).filter((pid) => !(pid in pics));
     doc.pics = Object.keys(pics).length ? pics : null;
     let savedId = null;
+    const plan = rm || inst0 ? repPatch(rm, doc, id0, inst0) : null;   // 🔁 반복 · 💳 할부는 여러 칸을 한 번에
     act((async () => {
-      const id = editing ? (await E.backend.update("money", id0, doc), id0) : await E.backend.add("money", { ...doc, createdAt: Date.now() });
+      const id = plan ? (await E.backend.rootUpdate(plan.patch), plan.id) : editing ? (await E.backend.update("money", id0, doc), id0) : await E.backend.add("money", { ...doc, createdAt: Date.now() });
       savedId = id;
       if (sp) await E.recSplit.save(sp, doc, id0);
       if (E.recv) await E.recv.sync(id, doc);
@@ -1437,7 +1541,7 @@ export function initMoney() {
       for (const pid of gone) await E.backend.putPic(pid, null);
       if (wantSettle) await E.settleCommon(amount, id, { date, memo: doc.memo || doc.note || "이체", money: id });
       else if (wasSettle) await E.unsettleCommon(id);
-    })(), settle ? `💸 정산했어요. ${settle.rest}` : wasSettle && !wantSettle ? "정산 장부에서 뺐어요." : sp ? `✂️ ${sp.lines.length + 1}건으로 나눠 적었어요.` : rv ? "🤲 받을 돈으로 적었어요." : editing ? "고쳤어요." : "기록했어요.")
+    })(), settle ? `💸 정산했어요. ${settle.rest}` : wasSettle && !wantSettle ? "정산 장부에서 뺐어요." : sp ? `✂️ ${sp.lines.length + 1}건으로 나눠 적었어요.` : plan ? plan.msg : rv ? "🤲 받을 돈으로 적었어요." : editing ? "고쳤어요." : "기록했어요.")
       .then(() => { const mm = shownMonth(doc); if (mm !== ui.month) ui.month = mm; resetMoneyForm(); if (E.onMoneySaved && savedId) E.onMoneySaved(savedId); }).catch(() => {});   // 🏥보험금 저장 → 병원비 고르는 창
   });
 
@@ -1526,12 +1630,18 @@ export function moneyAction(a, el, id, t) {
   if (a === "asAdd") { asAdd(id); return true; }
   if (a === "mPicDel") { mPics.splice(+el.dataset.i, 1); renderMPics(); return true; }
   if (a === "mPicView") { const p = mPics[+el.dataset.i]; if (!p) return true; if (p.full) { $("picImg").src = p.full; openDlg($("picDlg")); } else if (p.old) viewPic(p.id); return true; }
+  if (a === "mRep") { REP.open = !REP.open; if (!REP.open) REP.mode = ""; repDraw(); return true; }
+  if (a === "mRepMode") { REP.mode = el.dataset.k; repDraw(); return true; }
+  if (a === "mRepN") { REP.n = +el.dataset.n; $("mRepN").value = REP.n; repInfo(); return true; }
+  if (a === "mRepScope") { REP.scope = el.dataset.k; const d = $("mDelete"); d.classList.remove("armed"); d.textContent = REP.scope === "one" ? "이 기록 삭제" : REP.scope === "all" ? "할부 전체 삭제" : "이후 할부 삭제"; delete d.dataset.armed; repDraw(); return true; }
   if (a === "drawerClose") { closeDrawer(); return true; }
   if (a === "editMoney") { editMoney(id); return true; }
   if (a === "mCancel") { resetMoneyForm(); return true; }
   if (a === "mDelete") {
     if (!ready() || !ui.mEdit) return true;
-    if (el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("armed"); el.textContent = "정말 삭제?"; return true; }
+    const xi = instOf(), dl = xi ? instScope(xi) : [];   // 💳 할부는 고른 회차만큼
+    if (el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("armed"); el.textContent = dl.length > 1 ? `할부 ${dl.length}번 정말 삭제?` : "정말 삭제?"; return true; }
+    if (dl.length > 1) { act(E.backend.rootUpdate(Object.fromEntries(dl.map((y) => [`money/${y.id}`, null]))), `💳 할부 ${dl.length}번을 삭제했어요.`).then(resetMoneyForm).catch(() => {}); return true; }
     const gone0 = ui.mEdit, wasS = !!(S.money.get(gone0) || {}).settle, rvP = E.recv ? E.recv.partner(gone0) : null;
     act(E.backend.remove("money", gone0).then(() => rvP ? E.backend.remove("money", rvP) : null).then(() => wasS && E.unsettleCommon ? E.unsettleCommon(gone0) : null), wasS ? "삭제했어요. 정산 장부에서도 뺐어요." : "삭제했어요.").then(resetMoneyForm).catch(() => {});
     return true;

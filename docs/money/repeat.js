@@ -1,6 +1,6 @@
 // ★ 두 가계부(냐냐·욱진)가 같이 쓰는 파일 — 원본은 냐냐 보드 docs/money/, 욱진 보드 docs/는 글자 하나까지 같은 복사본. 한쪽만 고치지 말고, 보드마다 달라야 하는 건 env로 가르기.
 // 🔁 매월 반복 (편한가계부 '반복'처럼. 2026-11-11부터 욱진 보드도 이 파일을 씀 — 그 전엔 money.js 안에 따로 있었음)
-// 규칙: settings.moneyRepeat/{id} = { kind: expense|income|move(이체), amount(마이너스 가능 = 환불처럼), account, toAccount(이체만), cat, sub, memo, day(1~31), from: "YYYY-MM", at, made: {YYYY-MM: true} }
+// 규칙: settings.moneyRepeat/{id} = { kind: expense|income|move(이체), amount(마이너스 가능 = 환불처럼), account, toAccount(이체만), cat, sub, memo, note·common·ccat·csub(기록 창 날짜 옆 [반복]으로 만들었을 때), day(1~31), from: "YYYY-MM", at, made: {YYYY-MM: true} }
 // 가계부를 열 때마다: 규칙마다 from 달부터 이번 달까지, 그 달 day일(달이 짧으면 말일)이 오늘이거나 지났고 made에 없으면
 //   기록 money/rp-{id}-{YYYYMM} 을 만들고 made[YYYY-MM] = true (지운 기록은 다시 안 생김, 폰·PC가 같이 열어도 같은 id라 안 겹침)
 // 규칙을 지워도 이미 생긴 기록은 그대로.
@@ -19,9 +19,9 @@ export function duePatch(rules, today) {
       const date = repeatDate(m, r.day);
       if (date > today) continue;
       patch[`money/rp-${id}-${m.replace("-", "")}`] = r.kind === "move"
-        ? { kind: "move", amount: Number(r.amount), date, account: r.account, toAccount: r.toAccount, cat: null, sub: null, memo: r.memo || "", note: null, repeat: id, createdAt: Date.now(), src: "반복" }
+        ? { kind: "move", amount: Number(r.amount), date, account: r.account, toAccount: r.toAccount, cat: null, sub: null, memo: r.memo || "", note: r.note || null, repeat: id, createdAt: Date.now(), src: "반복" }
         : { kind: r.kind === "income" ? "income" : "expense", amount: Number(r.amount), date, account: r.account,
-          cat: r.cat || "기타", sub: r.sub || null, memo: r.memo || "", note: null, repeat: id, createdAt: Date.now(), src: "반복" };
+          cat: r.cat || "기타", sub: r.sub || null, common: r.common || null, ccat: r.ccat || null, csub: r.csub || null, memo: r.memo || "", note: r.note || null, repeat: id, createdAt: Date.now(), src: "반복" };
       patch[`settings/moneyRepeat/${id}/made/${m}`] = true;
     }
   }
@@ -51,7 +51,7 @@ export function mountRepeat(root, env) {
     if (!f.from) f.from = env.today().slice(0, 7);
     root.innerHTML = `<div class="panel-head"><div><h3>🔁 매월 반복</h3><span class="muted small">보험료·월세·구독료처럼 매달 같은 날 나가는 돈. 그날이 되면 가계부를 열 때 기록이 저절로 생겨요 (생긴 기록은 내역에서 고치거나 지울 수 있어요).</span></div></div>
       <div class="rp-list">${rules.length ? rules.sort((a, b) => (a[1].day || 0) - (b[1].day || 0)).map(([id, r]) => `<div class="rp-row">
-          <span><b>매월 ${r.day}일</b> · ${r.kind === "move" ? `${esc(acctName(r.account))} → ${esc(acctName(r.toAccount))} <span class="muted">이체</span>` : `${esc(acctName(r.account))} · ${esc(r.cat || "기타")}${r.sub ? " / " + esc(r.sub) : ""}`}${r.memo ? ` <span class="muted">${esc(r.memo)}</span>` : ""}</span>
+          <span><b>매월 ${r.day}일</b> · ${r.kind === "move" ? `${esc(acctName(r.account))} → ${esc(acctName(r.toAccount))} <span class="muted">이체</span>` : `${esc(acctName(r.account))} · ${esc(r.cat || "기타")}${r.ccat ? " / " + esc(r.ccat) : ""}${r.sub || r.csub ? " / " + esc(r.sub || r.csub) : ""}`}${r.memo ? ` <span class="muted">${esc(r.memo)}</span>` : ""}</span>
           ${env.amtHtml ? env.amtHtml(r) : `<b class="${r.kind === "income" ? "rp-in" : r.kind === "move" ? "muted" : ""}">${r.amount < 0 ? "-" : ""}${esc(won(r.amount))}</b>`}
           <span class="small muted">${esc(r.from.replace("-", "."))}부터</span>
           <button class="btn ghost ${env.btnSm || "sm"}" type="button" data-rp-del="${esc(id)}">그만하기</button></div>`).join("") : '<p class="muted small" style="margin:0">아직 반복이 없어요.</p>'}</div>

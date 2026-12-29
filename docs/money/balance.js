@@ -13,7 +13,7 @@ export function mountBalance(root, env) {
   const { esc, won, toast, act } = env;
   const draft = {};   // id → 넣은 실제 잔액 (문자열)
   function render() {
-    const S = env.S, bal = env.balances(), list = env.rows(S.accounts).filter((a) => !a.hidden)
+    const S = env.S, bal = env.balances(), list = env.rows(S.accounts).filter((a) => !a.hidden && !a.inst)
       .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || (a.createdAt || 0) - (b.createdAt || 0));
     if (root.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && document.activeElement.type === "text") return;   // 입력 중엔 다시 안 그림
     root.innerHTML = `<div class="panel-head"><div><h3>🧮 실제 잔액 맞추기</h3>

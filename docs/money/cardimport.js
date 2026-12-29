@@ -77,7 +77,7 @@ export function mountCardImport(root, env) {
     const acct = st.acct || defAcct(), S = env.S, guess = lastCats();
     const live = st.rows.map((r, i) => ({ ...r, i })).filter((r) => !r.canceled);
     const used = new Set(), byDay = {};
-    S.money.forEach((x, id) => { if (x && x.account === acct && (x.kind === "expense" || !x.kind) && !x.bcNo) (byDay[x.date] ||= []).push({ id, amt: Number(x.amount) || 0 }); });
+    S.money.forEach((x, id) => { if (x && x.account === acct && (x.kind === "expense" || !x.kind || x.inst) && !x.bcNo && !(x.inst && x.inst.i > 1)) (byDay[x.inst ? x.inst.d : x.date] ||= []).push({ id, amt: Number(x.inst ? x.inst.t : x.amount) || 0 }); });   // 💳 할부로 적은 건 첫 회차를 전체 금액으로 견줌
     const nos = new Set(); S.money.forEach((x) => { if (x && x.bcNo) String(x.bcNo).split(",").forEach((n) => nos.add(n)); });   // 전에 올린 승인번호 (합친 건 "1,2,3")
     live.forEach((r) => { r.id = `bc-${r.no || r.time.replace(/\D/g, "")}-${r.date.replace(/-/g, "")}`; if (S.money.has(r.id) || (r.no && nos.has(r.no))) r.have = "id"; });
     live.forEach((r) => { if (r.have) return; const c = (byDay[r.date] || []).find((x) => !used.has(x.id) && x.amt === r.amount); if (c) { used.add(c.id); r.have = "same"; } });

@@ -6,14 +6,14 @@
 
 import { firebaseConfig } from "../firebase-config.js?v=20261020a";
 import { mountUri } from "../uri/uri.js?v=20261026e";
-import { bindMoney, initMoney, moneyAction, renderMoney, renderMoneyForm, renderCatEditor, editMoney, isWon, moneyCats, subOptions, MONEY_CATS, catKey, balances, subsOf, acctOptsHtml, ccOf, commonCatName, pieHtml, stRange, setChart, acctName, acctFlow, sortedAccts, txRow, mineOn, cntAmt, isSettleIn, monthTotals, planOf, curMonth, setMTab, lastAcct, rememberAcct } from "./money.js?v=20261218c";
-import { mountRepeat } from "./repeat.js?v=20261111b";
+import { bindMoney, initMoney, moneyAction, renderMoney, renderMoneyForm, renderCatEditor, editMoney, isWon, moneyCats, subOptions, MONEY_CATS, catKey, balances, subsOf, acctOptsHtml, ccOf, commonCatName, pieHtml, stRange, setChart, acctName, acctFlow, sortedAccts, txRow, mineOn, cntAmt, isSettleIn, monthTotals, planOf, curMonth, setMTab, lastAcct, rememberAcct } from "./money.js?v=20261229a";
+import { mountRepeat } from "./repeat.js?v=20261229a";
 import { mountAcctSet } from "./acctset.js?v=20261204a";
 import { mountCcMigrate } from "./ccmigrate.js?v=20261021b";
 import { startVerCheck } from "../vercheck.js?v=20261022a";
-import { mountBalance } from "./balance.js?v=20261204a";
+import { mountBalance } from "./balance.js?v=20261229a";
 import { mountImport } from "./import.js?v=20261021b";
-import { mountCardImport } from "./cardimport.js?v=20261218a";
+import { mountCardImport } from "./cardimport.js?v=20261229a";
 import { mountReport } from "./report.js?v=20261204a";
 import { mountSummary } from "./summary.js?v=20261110c";
 import { mountExtras } from "./extras.js?v=20261110c";
@@ -206,11 +206,12 @@ function mirrorJoint() {
 // 🤝 공동 자산(accounts.joint, 데이트통장 등)으로 낸 건 payer "joint" = 둘이 같이 냄 → 합계엔 들어가고 정산할 돈엔 안 들어감.
 //   예전 기록(데이트통장 78건, 2025.3~7, 이미 정산 끝)은 숫자가 흔들리지 않게 그대로 → 2026-10-26부터 적은 것만 (냐냐와 정함)
 const JOINT_FROM = Date.UTC(2026, 9, 25, 15);   // 2026-10-26 00:00 (한국)
+// 💳 할부는 그날이 온 회차만 (안 온 달 것까지 정산에 들어가지 않게)
 function mirrorCommon() {
   if (!S.loaded) return;
   const docs = {};
   const jointOf = (x) => { const a = S.accounts.get(x.account); return a && a.joint && (Number(x.createdAt) || 0) >= JOINT_FROM ? "joint" : null; };
-  S.money.forEach((x, id) => { if (x && x.common && (x.kind === "expense" || !x.kind) && isWon(x)) docs[id] = x.ccat ? { date: x.date, amount: x.amount, cat: x.ccat, sub: x.csub || null, memo: x.memo, settled: !!x.settled, payer: jointOf(x) }   // 🏷 공통 분류로 적은 것
+  S.money.forEach((x, id) => { if (x && x.common && (x.kind === "expense" || !x.kind) && isWon(x) && !(x.inst && x.date > today())) docs[id] = x.ccat ? { date: x.date, amount: x.amount, cat: x.ccat, sub: x.csub || null, memo: x.memo, settled: !!x.settled, payer: jointOf(x) }   // 🏷 공통 분류로 적은 것
     : { date: x.date, amount: x.amount, cat: /공통/.test(x.cat || "") && x.sub ? x.sub : x.cat, sub: null, memo: x.memo, settled: !!x.settled, payer: jointOf(x) }; });   // 예전 방식: 분류가 '공통비용'이면 소분류(식비(외식) 등)로
   uri.setMirror(docs);
 }
