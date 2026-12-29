@@ -367,12 +367,15 @@ export function giveOf(m, r, pl) {
   const ok = pl.give != null && conf && r.inc > 0 && conf.inc === r.inc && Number(conf.give) === pl.give;
   return { give: pl.give, state: pl.give == null ? "none" : ok ? "ok" : "set" };
 }
+// 💳 그 달에 나가는 이체 할부 (카드 → 가전·가구 같은 자산): 지출이 아니라 예산엔 안 잡히지만 카드값으론 나가서 잔액에서 뺌. 지출 할부는 이미 지출이라 안 셈
+const instMoves = (m) => rows(S.money).filter((x) => x.kind === "move" && x.inst && isWon(x) && (x.date || "").slice(0, 7) === m);
 export function renderPlan(m, r) {
   const pl = planOf(m), g = giveOf(m, r, pl), give = g.give, adm = moneyAdminView();
   $("planSub").textContent = pl.from
     ? `${monthLabel(m)} · ${monthLabel(pl.from)} 예산을 이어서 쓰는 중 (고치면 이 달 것만 바뀌어요)`
     : `${monthLabel(m)} · 쓸 돈을 분류별로 정해 두는 곳 (다음 달로 그대로 이어져요)`;
-  const left = pl.income - pl.total - (give || 0);   // 잔액 = 수입 − 쓸 돈 − 줄 돈
+  const im = instMoves(m), inst = im.reduce((t, x) => t + (Number(x.amount) || 0), 0), instEnd = im.reduce((t, x) => { const e = shiftMonth(m, x.inst.n - x.inst.i); return e > t ? e : t; }, "");
+  const left = pl.income - pl.total - (give || 0) - inst;   // 잔액 = 수입 − 쓸 돈 − 줄 돈 − 이체 할부
   $("planTiles").innerHTML =
     `<div class="plan-tile"><span>수입</span><b>${pl.income ? won(pl.income) : "-"}</b><small>${pl.incAuto ? `지난달 기준 (${monthLabel(pl.incFrom)} 실제)${r.inc ? " · 월급 들어오면 이번 달로" : ""}` : r.inc ? "이번 달 실제" : "수입이 들어오면 계산돼요"}</small></div>` +
     `<div class="plan-tile"><span>쓸 돈 (예산)</span><b>${won(pl.total)}</b><small>${adm ? `${pl.items.length}개 분류` : pl.items.length ? `실제 ${won(r.exp)} 씀` : "분류별로 추가해요"}</small></div>` +
@@ -383,7 +386,8 @@ export function renderPlan(m, r) {
         : r.out ? `${won(r.out)} 보냄 · 남은 ${won(give - r.out)} · 15일 자동 기록` : "15일에 자동으로 '보낸 돈' 기록";
       return `<div class="plan-tile give"><span>💝 ${esc(partner())}에게 ${auto || sent ? "준 돈 ✅" : "줄 돈"}${g.state === "ok" ? " ✔" : ""}</span><b>${give == null ? "아직 안 정함" : won(give)}</b><small>${sub}</small></div>`;
     })()) +
-    `<div class="plan-tile left${left < 0 ? " minus" : ""}"><span>잔액</span><b>${pl.income ? wonN(left) : "-"}</b><small>수입 − 쓸 돈${give == null ? "" : " − 줄 돈"}</small></div>`;
+    (inst ? `<div class="plan-tile"><span>💳 이번 달 할부</span><b>${won(inst)}</b><small>${im.length}건 · 예산 밖 · ${monthLabel(instEnd)}까지</small></div>` : "") +
+    `<div class="plan-tile left${left < 0 ? " minus" : ""}"><span>잔액</span><b>${pl.income ? wonN(left) : "-"}</b><small>수입 − 쓸 돈${give == null ? "" : " − 줄 돈"}${inst ? " − 할부" : ""}</small></div>`;
   $("planPie").innerHTML = pieHtml("expense", pl.items.map((v) => ({ cat: v.cat, amt: v.show })), "예산", { full: E.pieFull });
   if (document.activeElement !== $("planGive")) $("planGive").value = give == null ? "" : commaNum(give);
   const gf = $("planGiveFrom"), gfv = S.settings.giveFrom || "";
