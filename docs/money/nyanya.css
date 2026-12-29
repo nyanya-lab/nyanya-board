@@ -93,6 +93,7 @@
 .ak-row { display: grid; grid-template-columns: 24px minmax(90px, 1fr) minmax(120px, 1.1fr) minmax(120px, 1.6fr) auto auto auto; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 10px; background: var(--sunk); font-size: 14px; }
 .ak-row input[type=text] { min-width: 0; }
 .ak-row.hid { opacity: .55; }
+.ak-more { margin: 10px 0 6px; }
 .ak-row .ak-hide { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .ak-gh { margin: 8px 0 2px; font-size: 13px; color: var(--muted); }
 .ak-row input[type=text] { padding: 6px 8px; font-size: 14px; }

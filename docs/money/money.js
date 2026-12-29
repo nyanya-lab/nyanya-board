@@ -448,7 +448,9 @@ export function balances(upTo) {
   });
   return b;
 }
-export const acctName = (id) => !id ? "자산 미지정" : S.accounts.has(id) ? S.accounts.get(id).name : "지운 자산";
+// 삭제한 자산은 settings.goneAccts/{id}에 그대로 남겨 둬서(at 지운 때) 예전 기록엔 '국민 (삭제)'로 보임 (2026-12-29 냐냐). 그 전에 지운 건 이름을 몰라서 '지운 자산'
+const goneAcct = (id) => (S.settings.goneAccts || {})[id];
+export const acctName = (id) => !id ? "자산 미지정" : S.accounts.has(id) ? S.accounts.get(id).name : goneAcct(id) ? `${goneAcct(id).name} (삭제)` : "지운 자산";
 export const sortedAccts = () => rows(S.accounts).filter((a) => !a.hidden).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));   // 🙈 숨긴 자산은 목록·합계·고르는 칸에서 빼기 (냐냐 쪽에서 더함, 기록은 그대로)
 export const ACCT_ICON = { bank: "🏦", card: "💳", cash: "💵", save: "🐷", home: "🏡", loan: "🧾" };
 
@@ -1708,7 +1710,8 @@ export function moneyAction(a, el, id, t) {
   if (a === "delAcct") {
     if (!ready() || !ac.id) return true;
     if (el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("armed"); el.textContent = "정말 삭제? (기록은 남아요)"; return true; }
-    act(E.backend.remove("accounts", ac.id), "자산을 지웠어요.").then(() => closeDlg($("acctDlg"))).catch(() => {});
+    const a0 = S.accounts.get(ac.id);
+    act(a0 && E.backend.rootUpdate ? E.backend.rootUpdate({ [`accounts/${ac.id}`]: null, [`settings/goneAccts/${ac.id}`]: { ...a0, goneAt: Date.now() } }) : E.backend.remove("accounts", ac.id), a0 ? `'${a0.name}'을(를) 지웠어요. 예전 기록엔 '${a0.name} (삭제)'로 보여요.` : "자산을 지웠어요.").then(() => closeDlg($("acctDlg"))).catch(() => {});
     return true;
   }
   if (a === "editCats") { closeDrawer(); setMTab("settings"); return true; }

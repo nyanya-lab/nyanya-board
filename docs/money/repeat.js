@@ -42,7 +42,8 @@ export function mountRepeat(root, env) {
     running = true;
     be.rootUpdate(patch).then(() => env.toast(`🔁 매월 반복 기록 ${n}건을 넣었어요.`)).catch(() => {}).finally(() => { running = false; });
   }
-  const acctName = (id) => env.S.accounts.has(id) ? env.S.accounts.get(id).name : "지운 자산";
+  const goneAcct = (id) => (env.S.settings.goneAccts || {})[id];   // 삭제한 자산 이름 (money.js acctName과 같게)
+  const acctName = (id) => env.S.accounts.has(id) ? env.S.accounts.get(id).name : goneAcct(id) ? `${goneAcct(id).name} (삭제)` : "지운 자산";
   function render() {
     if (root.contains(document.activeElement) && /INPUT|SELECT/.test(document.activeElement.tagName)) return;   // 고르는 중엔 다시 안 그림
     const S = env.S, rules = Object.entries(S.settings.moneyRepeat || {}).filter(([, r]) => r && r.amount);

@@ -3,7 +3,7 @@
 // 자산마다 이름 · 계좌번호(accounts.number) · 메모(accounts.memo) · 🤝 공동(accounts.joint) · 🙈 숨기기(accounts.hidden)를 한곳에서 고침.
 // 🤝 공동 = 둘이 같이 쓰는 통장(데이트통장, 결혼 후 합친 통장): 이 자산으로 적은 ❤️ 공통비용은 '같이 냄'(정산할 돈에서 빠짐 — 냐냐: app.js mirrorCommon, 2026-10-26부터 적은 것만 / 욱진: app.js renderCommon, 날짜 기준 없이 전부)
 // 칸에서 나가면(change) 그 칸만 저장. 계좌번호·메모는 자산 목록·자산별 보기에 보임 (money.js).
-// 숨긴 자산도 여기엔 다 보임 (흐리게) → 다시 보이게 할 수 있음.
+// 숨긴 자산은 목록에서 빼고 맨 아래 '🙈 숨긴 자산 ○개'에 접어 둠 (2026-12-29 냐냐) → 펼쳐서 🙈를 풀면 다시 보임.
 
 import { isRecvAcct } from "./recv.js?v=20261110c";
 const ICON = { cash: "💵", bank: "🏦", card: "💳", save: "🐷", home: "🏡", loan: "🧾" };
@@ -11,13 +11,17 @@ const GROUPS = [["cash", "현금"], ["bank", "통장"], ["card", "카드"], ["sa
 
 export function mountAcctSet(root, env) {
   const { esc } = env;
+  let openHid = false;
   function render() {
     if (root.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && document.activeElement.type === "text") return;   // 쓰는 중엔 다시 안 그림
     const all = env.rows(env.S.accounts).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-    const hid = all.filter((a) => a.hidden).length;
-    root.innerHTML = `<div class="panel-head"><div><h3>🏦 자산 관리</h3><span class="muted small">이름 · 계좌번호 · 메모를 고치고, 안 쓰는 자산은 🙈로 숨겨요 (숨겨도 예전 기록은 그대로). 계좌번호·메모는 자산 탭 목록과 자산별 보기에 보여요.${hid ? ` 지금 숨긴 자산 ${hid}개.` : ""}</span></div></div>
-      <div class="ak-list">${GROUPS.map(([t, label]) => {
-        const list = all.filter((a) => (ICON[a.type] ? a.type : "bank") === t); if (!list.length) return "";
+    const hid = all.filter((a) => a.hidden), on = all.filter((a) => !a.hidden);
+    root.innerHTML = `<div class="panel-head"><div><h3>🏦 자산 관리</h3><span class="muted small">이름 · 계좌번호 · 메모를 고치고, 안 쓰는 자산은 🙈로 숨겨요 (숨겨도 예전 기록은 그대로). 계좌번호·메모는 자산 탭 목록과 자산별 보기에 보여요.</span></div></div>
+      <div class="ak-list">${groups(on) || `<p class="muted small" style="margin:0">${hid.length ? "보이는 자산이 없어요." : "자산이 아직 없어요."}</p>`}</div>` +
+      (hid.length ? `<div class="ak-more"><button type="button" class="btn ghost small" data-ak-hid aria-expanded="${openHid}">🙈 숨긴 자산 ${hid.length}개 ${openHid ? "접기 ▴" : "보기 ▾"}</button></div>${openHid ? `<div class="ak-list">${groups(hid)}</div>` : ""}` : "");
+  }
+  const groups = (accts) => GROUPS.map(([t, label]) => {
+        const list = accts.filter((a) => (ICON[a.type] ? a.type : "bank") === t); if (!list.length) return "";
         return `<div class="ak-gh">${ICON[t]} ${(env.typeNames && env.typeNames[t]) || label} ${list.length}</div>` + list.map((a) => `<div class="ak-row${a.hidden ? " hid" : ""}">
           <span aria-hidden="true">${ICON[a.type] || "🏦"}</span>
           <input type="text" data-ak="name" data-id="${esc(a.id)}" value="${esc(a.name)}" maxlength="30" aria-label="${esc(a.name)} 이름">
@@ -27,8 +31,8 @@ export function mountAcctSet(root, env) {
           <label class="ak-hide" title="받을 돈 자산: 기록 창의 🤲 받을 돈 이름으로 찾아져요"><input type="checkbox" data-ak="recv" data-id="${esc(a.id)}"${isRecvAcct(a) ? " checked" : ""}> 🤲</label>
           <label class="ak-hide" title="숨기기"><input type="checkbox" data-ak="hidden" data-id="${esc(a.id)}"${a.hidden ? " checked" : ""}> 🙈</label>
         </div>`).join("");
-      }).join("") || '<p class="muted small" style="margin:0">자산이 아직 없어요.</p>'}</div>`;
-  }
+      }).join("");
+  root.addEventListener("click", (e) => { if (e.target.closest("[data-ak-hid]")) { openHid = !openHid; render(); const b = root.querySelector("[data-ak-hid]"); if (b) b.focus(); } });
   root.addEventListener("change", (e) => {
     const k = e.target.dataset.ak, id = e.target.dataset.id; if (!k || !id) return;
     const be = env.backend(), a = env.S.accounts.get(id); if (!be || !a) return;
@@ -41,7 +45,7 @@ export function mountAcctSet(root, env) {
       return;
     }
     if (k === "hidden") {
-      env.act(be.update("accounts", id, { hidden: e.target.checked || null }), e.target.checked ? `🙈 ${a.name} 숨겼어요. 예전 기록은 그대로예요.` : `${a.name} 다시 보이게 했어요.`).catch(() => { e.target.checked = !e.target.checked; });
+      env.act(be.update("accounts", id, { hidden: e.target.checked || null }), e.target.checked ? `🙈 ${a.name} 숨겼어요. 예전 기록은 그대로고, 맨 아래 '숨긴 자산'에서 다시 꺼낼 수 있어요.` : `${a.name} 다시 보이게 했어요.`).catch(() => { e.target.checked = !e.target.checked; });
       return;
     }
     const v = e.target.value.trim();
