@@ -15,6 +15,8 @@
 .m-rep { display: grid; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--blue-soft); }
 .m-rep .seg { margin: 0; }
 .m-rep-n { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.m-rep-sp { display: flex; align-items: flex-start; gap: 6px; }
+.m-rep-sp input { width: auto; flex: none; margin: 2px 0 0; }
 .m-rep-n input { width: 72px; display: inline-block; margin: 0 4px; }
 .tx-m.has-inst { display: flex; gap: 4px; min-width: 0; }
 .tx-m.has-inst > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
