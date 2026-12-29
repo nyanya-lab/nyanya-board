@@ -181,8 +181,14 @@ function render() {
 // ✈️ 내용 칸 자동완성: 예전에 쓴 여행 이름 (소분류가 '여행…'이고 숫자로 시작하는 내용 — '2026 상해'처럼, 최근 것 먼저) — 공통 탭 여행 묶음이 같은 이름으로 묶여서
 let tripKey = "";
 function tripList() {
-  const seen = new Map(); S.money.forEach((x) => { if (x && x.memo && (/^여행/.test(x.sub || "") || /^(\S+\s)?여행$/.test(x.ccat || "")) && /^\d/.test(x.memo)) { const d = seen.get(x.memo); if (!d || x.date > d) seen.set(x.memo, x.date); } });
-  const names = [...seen].sort((a, b) => b[1].localeCompare(a[1])).map(([n]) => n), key = names.join("|");
+  // 최근 1년에 쓴 내용 전부 (2026-12-29 냐냐: 1년 것만, 종류 구분 없이) — 여행 이름 먼저, 그다음 최근에 쓴 순
+  const t0 = today(), cut = `${+t0.slice(0, 4) - 1}${t0.slice(4)}`, seen = new Map();
+  S.money.forEach((x) => {
+    const n = x && String(x.memo || "").trim(); if (!n || !(x.date >= cut)) return;
+    const trip = (/^여행/.test(x.sub || "") || /^(\S+\s)?여행$/.test(x.ccat || "")) && /^\d/.test(n), o = seen.get(n) || { d: "", trip: false };
+    seen.set(n, { d: x.date > o.d ? x.date : o.d, trip: o.trip || trip });
+  });
+  const names = [...seen].sort((a, b) => b[1].trip - a[1].trip || b[1].d.localeCompare(a[1].d)).map(([n]) => n), key = names.join("|");
   if (key === tripKey) return; tripKey = key;
   $("tripNames").innerHTML = names.map((n) => `<option value="${esc(n)}">`).join("");
 }
