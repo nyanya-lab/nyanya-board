@@ -238,6 +238,7 @@ table.bulk { min-width: 1200px; table-layout: fixed; }
 #cardOpen { color: #1d7a46; border-color: #1d7a46; }
 /* 🤝 공동 자산 묶음 (자산 탭 맨 아래, 내 합계에 안 들어감) */
 .as-group.t-joint { border-style: dashed; }
+.ac-nonet { background: var(--sunk); }
 .as-jnote { margin: 0; padding: 6px 12px; border-top: 1px solid var(--line); background: var(--surface); }
 /* 📑 보고서 탭 (report.js) — 카드 먼저 → 누르면 결과, ✏️ 조건은 작은 창 */
 .rpt-view { display: grid; gap: 14px; align-content: start; }

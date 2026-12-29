@@ -91,9 +91,9 @@ export function mountSummary(root, env) {
       name: `${nm} 평균`, col: `${N === 6 ? "6달" : "1년"} 평균`, avg: true };
   }
 
-  // 🏦 순자산: 자산 탭 합계와 같게 (숨긴 자산·공동 빼고, 카드값은 마이너스)
+  // 🏦 순자산: 자산 탭 합계와 같게 (숨긴 자산·공동·순자산 제외 빼고, 카드값은 마이너스)
   function netWorth(s) {
-    const accts = env.sortedAccts().filter((a) => !a.joint), sum = (b) => accts.reduce((t, a) => t + (b[a.id] || 0), 0);
+    const accts = env.sortedAccts().filter((a) => !a.joint && !a.noNet), sum = (b) => accts.reduce((t, a) => t + (b[a.id] || 0), 0);
     const now = sum(env.balances(s.range.to)), prevEnd = `${shift(s.m, -1)}-${String(lastDay(shift(s.m, -1))).padStart(2, "0")}`;
     return { now, d: now - sum(env.balances(prevEnd)) };
   }
@@ -138,7 +138,7 @@ export function mountSummary(root, env) {
     b.push((s.me.save > 0 ? `💰 저축·투자 통장으로 <b class="sm-good">${man(s.me.save)}</b> 넘겼어요.` : s.me.save < 0 ? `💰 저축·투자 통장에서 <b>${man(s.me.save)}</b> 꺼내 썼어요.` : `💰 이번 달은 저축 통장으로 넘긴 돈이 아직 없어요.`) + ` ${vsB(s, val(B.save))}`);
     if (s.me.out > 0 || B.out > 0) b.push(`💝 ${esc(env.partner())}에게 <b>${man(s.me.out)}</b> 보냈어요. ${vsB(s, man(B.out))}`);
     const nw = netWorth(s);
-    b.push(`🏦 순자산 <b>${nw.now < 0 ? "−" : ""}${man(nw.now)}</b> <span class="muted">· 지난달 끝보다</span> ${Math.abs(nw.d) < 10000 ? "비슷" : `<b class="${nw.d > 0 ? "sm-good" : "sm-bad"}">${man(nw.d)} ${nw.d > 0 ? "늘었어요" : "줄었어요"}</b>`} <span class="muted">(🙈 숨긴 자산·🤝 공동 빼고)</span>`);
+    b.push(`🏦 순자산 <b>${nw.now < 0 ? "−" : ""}${man(nw.now)}</b> <span class="muted">· 지난달 끝보다</span> ${Math.abs(nw.d) < 10000 ? "비슷" : `<b class="${nw.d > 0 ? "sm-good" : "sm-bad"}">${man(nw.d)} ${nw.d > 0 ? "늘었어요" : "줄었어요"}</b>`} <span class="muted">(🙈 숨긴 자산·🤝 공동·🧱 제외한 자산 빼고)</span>`);
     // 정리 칸은 모두 표 아래로 (2026-11-05 냐냐: 표를 크게)
     const big = s.me.list.length ? `<div class="sm-li"><b>큰 지출</b><ul>${s.me.list.slice(0, 3).map((x) => `<li>${esc(label(x))} <b>${man(x.amt)}</b> <span class="muted">· ${esc(x.cat || "")} · ${Number(x.date.slice(5, 7))}/${Number(x.date.slice(8))}</span></li>`).join("")}</ul></div>` : "";
     const left = s.me.inc - s.me.out - s.me.exp, sub = subOf(s);
