@@ -145,18 +145,28 @@ async function roomOf(pw) {
 
 // ---------- 그리기 ----------
 // 📌 PC: 내역 · 통계 · 자산 칸 높이를 화면 아래 끝까지 → 위(요약·그래프·표 머리줄)는 그대로, 목록만 스크롤 (nyanya.css)
+let stHist = false;   // 통계 탭에서 '달마다 표'를 보는 중 (PC만, 다른 탭에 갔다 오면 그래프로)
+document.addEventListener("click", (ev) => {   // 먼저 바꿔 둬야 그래프가 보이는 너비로 그려짐
+  const t = ev.target.closest && ev.target.closest('#stHistBtn, [data-act="stKind"], [data-act="mTab"]'); if (!t) return;
+  stHist = t.id === "stHistBtn" && !stHist; fitPanels(); if (t.id === "stHistBtn") renderMoney();
+}, true);
 function fitPanels() {
-  const els = document.querySelectorAll("#moneyPage .tx-panel, #moneyPage .st-grid, #asGrid");
-  // 자산 탭은 칸 아래에 아무것도 없으니 아래 여백(＋ 버튼 자리)을 없애 화면 전체는 안 움직이게 (2026-12-30 냐냐, nyanya.css html.fit). 내역·통계는 밑에 칸이 더 있어서 그대로
-  document.documentElement.classList.toggle("fit", innerWidth > 720 && !!$("asGrid").offsetParent);
+  const els = document.querySelectorAll("#moneyPage .tx-panel, #moneyPage .st-grid, #monthsPanel, #asGrid"), pc = innerWidth > 720;
+  // 맞춘 칸이 보이는 탭(내역·통계·자산)에선 아래 여백을 없애 화면 전체는 안 움직이게 (2026-12-30 냐냐, nyanya.css html.fit)
+  //   내역 밑 예산 줄은 PC에선 맨 위 달 이름 옆으로 옮김(#txBudget), 통계 밑 '달마다 표'는 [📅 달마다 표] 버튼으로 바꿔 봄(html.st-hist). 폰은 전처럼 아래에
+  const bl = $("budgetLeft"), bb = $("budgetBar"), slot = $("txBudget");
+  if (pc && bl.parentNode !== slot) slot.append(bl, bb); else if (!pc && bl.parentNode === slot) { $("budgetHead").append(bl); $("budgetHead").after(bb); }
+  const cl = document.documentElement.classList; cl.toggle("st-hist", pc && stHist); $("stHistBtn").setAttribute("aria-pressed", String(stHist));
+  cl.toggle("fit", pc && ["txList", "stKind", "asGrid"].some((id) => $(id).offsetParent));
   els.forEach((el) => {
-    if (innerWidth <= 720 || !el.offsetParent) { el.style.height = ""; return; }
+    if (!pc || !el.offsetParent) { el.style.height = ""; return; }
     const top = el.getBoundingClientRect().top + scrollY;
     el.style.height = Math.max(360, Math.round(innerHeight - top - 16)) + "px";
   });
 }
 window.addEventListener("resize", fitPanels);
-document.addEventListener("click", (ev) => setTimeout(() => { fitPanels(); if (ev.target.closest && ev.target.closest('[data-act="mTab"]')) rpt.render(); if (ev.target.closest && ev.target.closest('[data-act="month"], #mineBtn')) sm.render(); ex.renderBar(); }, 0));   // 탭을 바꾸면 (📑 보고서는 그 탭으로 올 때 그림)
+document.addEventListener("click", (ev) => setTimeout(() => { if (ev.target.closest && ev.target.closest('[data-act="histMonth"]')) { stHist = false; setMTab("budget"); }   // '달마다 표'에서 줄을 누르면 그 달 예산으로
+  fitPanels(); if (ev.target.closest && ev.target.closest('[data-act="mTab"]')) rpt.render(); if (ev.target.closest && ev.target.closest('[data-act="month"], #mineBtn')) sm.render(); ex.renderBar(); }, 0));   // 탭을 바꾸면 (📑 보고서는 그 탭으로 올 때 그림)
 // 🔔 매달 1일 할 일 '지난달 가계부 정리 보기' (2026-11부터). 금액 없고 구글 캘린더엔 안 보냄(noGoogle). 지워도 다시 안 생김(settings.autoTasks)
 let reviewAsked = "";
 function reviewTask() {

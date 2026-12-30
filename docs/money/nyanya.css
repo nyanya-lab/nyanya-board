@@ -232,8 +232,14 @@ table.bulk { min-width: 1200px; table-layout: fixed; }
 #moneyPage .page-head { justify-content: flex-end; min-height: 0; }
 .wrap { padding-top: 16px; }
 @media (min-width: 721px) {
-  html.fit .wrap { padding-bottom: 0; } html.fit #asGrid { margin-bottom: 0; }   /* 📌 자산 탭(PC): 화면 전체는 안 움직이고 칸 안에서만 스크롤 (app.js fitPanels) */
-  html.fit #asDetail .as-tx, html.fit #asDetail:not(:has(.as-tx)) { padding-bottom: 76px; }   /* 끝까지 내리면 마지막 줄이 ＋ 버튼 위로 */
+  html.fit .wrap { padding-bottom: 0; } html.fit #asGrid { margin-bottom: 0; }   /* 📌 내역·통계·자산 탭(PC): 화면 전체는 안 움직이고 칸 안에서만 스크롤 (app.js fitPanels) */
+  #budgetPanel, html:not(.st-hist) #monthsPanel, html.st-hist #moneyPage .st-grid { display: none; }
+  html.st-hist .st-nav, html.st-hist #stRangeRow { visibility: hidden; }
+  html.st-hist .st-kind button[aria-selected="true"] { background: none; box-shadow: none; color: inherit; font-weight: inherit; }
+  #monthsPanel { display: flex; flex-direction: column; min-height: 0; overflow: hidden; } #monthsPanel > * { flex: none; }
+  #monthsPanel > .table-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .tx-budget { margin-left: auto; display: grid; gap: 5px; justify-items: end; } .tx-budget .bar { width: 100%; min-width: 220px; height: 6px; }
+  html.fit #txList, html.fit #asDetail .as-tx, html.fit #asDetail:not(:has(.as-tx)) { padding-bottom: 76px; }   /* 끝까지 내리면 마지막 줄이 ＋ 버튼 위로 */
 }
 .side .m-mine:not([hidden]) { display: flex; justify-content: center; margin-top: auto; margin-bottom: -8px; }
 .side .m-mine:not([hidden]) + .side-settings { margin-top: 0; }
@@ -619,3 +625,6 @@ select:disabled { cursor: default; opacity: .6; }
 .mm-sug[hidden] { display: none; }
 .mm-sug button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .mm-sug button:hover, .mm-sug button[aria-selected="true"] { background: var(--coral-soft); }
+.st-l { display: flex; align-items: center; gap: 8px; }
+.st-hist-b[aria-pressed="true"] { background: var(--coral-soft); border-color: var(--coral); color: var(--coral); font-weight: 700; }
+@media (max-width: 720px) { .st-hist-b, .tx-budget { display: none; } }
