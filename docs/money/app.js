@@ -147,6 +147,8 @@ async function roomOf(pw) {
 // 📌 PC: 내역 · 통계 · 자산 칸 높이를 화면 아래 끝까지 → 위(요약·그래프·표 머리줄)는 그대로, 목록만 스크롤 (nyanya.css)
 function fitPanels() {
   const els = document.querySelectorAll("#moneyPage .tx-panel, #moneyPage .st-grid, #asGrid");
+  // 자산 탭은 칸 아래에 아무것도 없으니 아래 여백(＋ 버튼 자리)을 없애 화면 전체는 안 움직이게 (2026-12-30 냐냐, nyanya.css html.fit). 내역·통계는 밑에 칸이 더 있어서 그대로
+  document.documentElement.classList.toggle("fit", innerWidth > 720 && !!$("asGrid").offsetParent);
   els.forEach((el) => {
     if (innerWidth <= 720 || !el.offsetParent) { el.style.height = ""; return; }
     const top = el.getBoundingClientRect().top + scrollY;

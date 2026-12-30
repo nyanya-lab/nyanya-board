@@ -231,6 +231,10 @@ table.bulk { min-width: 1200px; table-layout: fixed; }
 #moneyPage .page-head:not(:has(.month-nav:not([hidden]))) { display: none; }
 #moneyPage .page-head { justify-content: flex-end; min-height: 0; }
 .wrap { padding-top: 16px; }
+@media (min-width: 721px) {
+  html.fit .wrap { padding-bottom: 0; } html.fit #asGrid { margin-bottom: 0; }   /* 📌 자산 탭(PC): 화면 전체는 안 움직이고 칸 안에서만 스크롤 (app.js fitPanels) */
+  html.fit #asDetail .as-tx, html.fit #asDetail:not(:has(.as-tx)) { padding-bottom: 76px; }   /* 끝까지 내리면 마지막 줄이 ＋ 버튼 위로 */
+}
 .side .m-mine:not([hidden]) { display: flex; justify-content: center; margin-top: auto; margin-bottom: -8px; }
 .side .m-mine:not([hidden]) + .side-settings { margin-top: 0; }
 .side .m-mine .mm-l { display: inline; } .side .m-mine .mm-s { display: none; }
