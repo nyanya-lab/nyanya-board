@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>연결 점검</title>
+<style>
+  body { margin: 0; background: #F1F5FA; color: #17233A; font: 15px/1.6 system-ui, "Malgun Gothic", sans-serif; }
+  main { max-width: 620px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 21px; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #5A667C; }
+  #sum { background: #fff; border: 2px solid #D8E0EC; border-radius: 14px; padding: 12px 16px; color: #17233A; font-weight: 700; }
+  ul { list-style: none; margin: 0 0 14px; padding: 0; background: #fff; border: 1px solid #D8E0EC; border-radius: 14px; }
+  li { display: flex; gap: 10px; padding: 9px 16px; border-bottom: 1px solid #EDF1F7; }
+  li:last-child { border: 0; }
+  li span { flex: 1; min-width: 0; }
+  li small { display: block; color: #5A667C; overflow-wrap: anywhere; }
+  button { font: inherit; padding: 8px 18px; border-radius: 999px; border: 1px solid #D8E0EC; background: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔌 연결 점검</h1>
+  <p>보드가 "불러오는 중"에서 멈출 때 어디서 막히는지 봐요. 비밀번호나 기록은 읽지도 보내지도 않아요. 40초쯤 걸려요.</p>
+  <p id="sum" role="status">점검하는 중…</p>
+  <ul id="list"></ul>
+  <button type="button" onclick="location.reload()">다시 점검</button>
+</main>
+<script type="module">
+// 보드·욱진 보드·왓치로그·공통 저장소가 쓰는 길을 하나씩 따로 시험 (읽기 권한이 필요한 자리는 안 건드림)
+const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
+const DBS = [
+  ["냐냐 보드", "nyanya-board-default-rtdb.asia-southeast1.firebasedatabase.app"],
+  ["욱진 보드", "ukjin-207a3-default-rtdb.firebaseio.com"],
+  ["왓치로그", "nyanya-watchlog-default-rtdb.asia-southeast1.firebasedatabase.app"]
+];
+const list = document.getElementById("list"), sum = document.getElementById("sum");
+const limit = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${ms / 1000}초 동안 답 없음`)), ms))]);
+async function test(name, ms, fn) {
+  const li = document.createElement("li"), mark = document.createElement("b"), box = document.createElement("span"), small = document.createElement("small");
+  mark.textContent = "⏳"; box.append(name, small); li.append(mark, box); list.append(li);
+  const t = performance.now();
+  try {
+    const note = await limit(fn(), ms);
+    mark.textContent = "✅"; small.textContent = `${((performance.now() - t) / 1000).toFixed(1)}초${typeof note === "string" && note ? " · " + note : ""}`;
+    return true;
+  } catch (e) { mark.textContent = "❌"; small.textContent = String((e && e.message) || e); return false; }
+}
+// 실시간 연결: 열리기만 하는 게 아니라 서버 첫 인사까지 받아야 통과
+const ws = (host, ns) => new Promise((ok, no) => {
+  const w = new WebSocket(`wss://${host}/.ws?v=5&ns=${ns}`); let opened = false;
+  setTimeout(() => { try { w.close(); } catch (e) { /* 무시 */ } no(new Error(opened ? "열렸는데 서버 답이 안 옴" : "연결이 안 열림 (10초)")); }, 10000);
+  w.onopen = () => { opened = true; };
+  w.onmessage = () => { ok(""); w.close(); };
+  w.onerror = () => no(new Error("막힘 (연결 거절)"));
+  w.onclose = (e) => no(new Error(`끊김 (${e.code})`));
+});
+const script = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = () => { s.remove(); ok(""); }; s.onerror = () => no(new Error("막힘")); document.head.append(s); });
+
+const info = document.createElement("li"); info.append(Object.assign(document.createElement("span"), { textContent: "이 기기" })); list.append(info);
+// Firebase가 남긴 표시: 지난번 실시간 연결이 자리 잡기 전에 끊겼으면 있음 → 다음엔 예비 연결부터 씀 (아래 시험이 바꾸기 전에 먼저 읽음)
+const wsFlag = (() => { try { return localStorage.getItem("firebase:previous_websocket_failure") || sessionStorage.getItem("firebase:previous_websocket_failure"); } catch (e) { return null; } })();
+const r = {};
+let app, rt;
+[r.sdk] = await Promise.all([
+  test("연결 부품 받기 (구글 서버)", 15000, async () => { [app, rt] = await Promise.all([import(FB + "firebase-app.js"), import(FB + "firebase-database.js")]); return ""; })
+]);
+const one = async ([name, host]) => {
+  const ns = host.split(".")[0], o = {};
+  [o.rest, o.ws, o.lp] = await Promise.all([
+    test(`${name} · 보통 연결`, 12000, async () => { const x = await fetch(`https://${host}/.json?shallow=true`, { cache: "no-store" }); return `서버 답 ${x.status}${x.status === 401 ? " (정상)" : ""}`; }),
+    test(`${name} · 실시간 연결`, 12000, () => ws(host, ns)),
+    test(`${name} · 예비 연결`, 12000, () => script(`https://${host}/.lp?start=t&ser=${Date.now() % 1e8}&cb=1&v=5&ns=${ns}`))
+  ]);
+  return o;
+};
+r.db = await Promise.all(DBS.map(one));
+if (r.sdk) r.real = await test("보드와 똑같은 방법으로 연결", 35000, () => new Promise((ok) => {
+  const db = rt.getDatabase(app.initializeApp({ databaseURL: "https://" + DBS[0][1] }, "check"));
+  rt.onValue(rt.ref(db, ".info/connected"), (s) => { if (s.val() === true) { ok(""); setTimeout(() => rt.goOffline(db), 0); } });
+}));
+let store = "됨"; try { localStorage.setItem("nn-check", "1"); localStorage.removeItem("nn-check"); } catch (e) { store = "막힘"; }
+const ua = navigator.userAgent, v = (/(Edg|Whale|Chrome|Firefox|Version)\/[\d.]+/.exec(ua.match(/Edg|Whale/) ? ua.replace(/Chrome\/[\d.]+/, "") : ua) || ["?"])[0];
+info.lastChild.append(Object.assign(document.createElement("small"), { textContent: `${v} · 시계 ${new Date().toLocaleString("ko-KR")} · 기억 공간 ${store} · 온라인 ${navigator.onLine ? "예" : "아니오"}${wsFlag ? " · 지난번 실시간 연결이 끊긴 표시 있음" : ""}` }));
+const all = (k) => r.db.every((o) => o[k]), none = (k) => r.db.every((o) => !o[k]);
+sum.textContent = !r.sdk ? "❌ 연결 부품(gstatic.com)을 못 받아요. 이게 막혀서 보드가 안 열려요."
+  : none("rest") && none("ws") ? "❌ 데이터 서버에 아예 안 닿아요."
+  : none("ws") ? `❌ 실시간 연결이 막혔어요.${none("lp") ? " 예비 연결도 막혔어요." : " 예비 연결은 돼요."}`
+  : r.real && all("ws") ? "✅ 연결은 모두 정상이에요. 보드가 안 열리면 다른 까닭이에요."
+  : "⚠️ 일부만 막혔어요. 아래 ❌를 봐 주세요.";
+</script>
+</body>
+</html>

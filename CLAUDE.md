@@ -120,6 +120,7 @@ docs/style.css           색 토큰(욱진 보드와 같음, 대표 색 --me = �
 docs/app.js              화면 로직 (상태 S, 달력 renderCalendar = 주(.cal-week)마다 7칸 + 🎬 막대 줄(weekBars), 날짜 누르면 그날 할 일 창 #dayDlg(renderDay), 페이지 전환 renderPage)
 docs/firebase-config.js   냐냐 보드 Firebase 설정
 docs/vercheck.js          🔄 새 버전 알림 (욱진 보드 방식: index.html의 app.js?v= 가 지금 것과 다르면 위에 띠, 보드·가계부 둘 다)
+docs/check.html           🔌 연결 점검 (2027-01-02, 냐냐 컴퓨터에서 보드·왓치로그가 '불러오는 중'에서 멈춤): 부품(gstatic)·보통·실시간(웹소켓)·예비 연결을 하나씩 시험. 비밀번호·기록은 안 읽음. 냐냐는 원격으로 이 방을 보기도 해서 '내 컴퓨터'가 이 컴퓨터가 아닐 수 있음
 docs/links.js             📖🎬 스페인어·왓치로그 읽기 (createLinks, 스페인어 연속·오늘 복습 계산, 왓치로그 보는 중·다 본 날)
 docs/uri/uri.js           🤝 우리 탭 (욱진 보드와 같이 쓰는 코드, mountUri). CSS도 이 안에서 넣음(uri- 클래스)
 docs/uri/uri-config.js    우리(공통) 저장소 Firebase 설정
