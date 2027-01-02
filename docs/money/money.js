@@ -845,6 +845,7 @@ function stState() {
   if (p === "range") cur.name = `${ymdDot(cur.from)} ~ ${ymdDot(cur.to)}`;
   return { p, anchor, cur, kind: ui.stK === "income" ? "income" : "expense" };
 }
+const ST_NOSUB = "소분류 없음";
 function renderStats() {
   const st = stState(), { p, cur, kind } = st, label = kind === "income" ? "수입" : "지출";
   document.querySelectorAll("#stKind button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.k === kind)));
@@ -858,22 +859,24 @@ function renderStats() {
   $("stPie").innerHTML = pieHtml(kind, cats.map(([cat, amt]) => ({ cat, amt })), label, { legend: false, full: E.pieFull }) || `<p class="muted small" style="margin:0">${esc(cur.name)} ${label} 기록이 없어요.</p>`;
   // 오른쪽: 합계 · 흐름 그래프 (그 칸 포함 앞 12칸, 기간이면 그 안의 달) · 내역
   let shown = sel ? recs.filter((x) => (x.cat || "기타") === sel) : recs, stot = sel ? byCat[sel] : total;
-  // 🏷 💙 공통비용을 누르면 왼쪽 목록에서 바로 밑으로 공통 분류별 펼치기 (냐냐): 대분류마다 % · 금액, 누르면 그 대분류 기록만
+  // 🏷 분류를 누르면 왼쪽 목록에서 바로 밑으로 소분류 펼치기 (💙 공통비용은 공통 분류별, 냐냐): 줄마다 % · 금액, 누르면 그 소분류 기록만 (그래프도)
   const isCc = !!sel && kind === "expense" && /공통비용/.test(sel) && !!E.commonCats;
-  let ccHtml = "";
-  if (isCc) {
-    const g = {}; shown.forEach((x) => { const c = ccOf(x).c; g[c] = (g[c] || 0) + cntAmt(x); });
+  const subOf = (x) => isCc ? ccOf(x).c : x.sub || ST_NOSUB;
+  let subHtml = "";
+  if (sel) {
+    const g = {}; shown.forEach((x) => { const c = subOf(x); g[c] = (g[c] || 0) + cntAmt(x); });
     const rows = Object.entries(g).sort((a, b) => b[1] - a[1]), base = rows.reduce((t, [, v]) => t + v, 0);
     if (ui.stCc && !(ui.stCc in g)) ui.stCc = null;
-    ccHtml = `<div class="st-cc">` + rows.map(([c, v]) => `<button type="button" class="st-cat st-sub${ui.stCc === c ? " on" : ""}" data-act="stCc" data-k="${esc(c)}"><i class="st-pct">${base ? Math.round(v / base * 100) : 0}%</i><span>${esc(c)}</span><b class="won">${wonN(v)}</b></button>`).join("") + `</div>`;
-    if (ui.stCc) { shown = shown.filter((x) => ccOf(x).c === ui.stCc); stot = g[ui.stCc]; }
+    if (rows.length > 1 || (rows.length && rows[0][0] !== ST_NOSUB)) subHtml = `<div class="st-cc">` + rows.map(([c, v]) => `<button type="button" class="st-cat st-sub${ui.stCc === c ? " on" : ""}" data-act="stCc" data-k="${esc(c)}"><i class="st-pct">${base ? Math.round(v / base * 100) : 0}%</i><span>${esc(c)}</span><b class="won">${wonN(v)}</b></button>`).join("") + `</div>`;
+    else ui.stCc = null;   // 소분류를 하나도 안 적은 분류는 펼칠 게 없음
+    if (ui.stCc) { shown = shown.filter((x) => subOf(x) === ui.stCc); stot = g[ui.stCc]; }
   } else ui.stCc = null;
   if ($("stCcSub")) $("stCcSub").hidden = true;
   $("stCats").innerHTML = `<button type="button" class="st-cat all${sel ? "" : " on"}" data-act="stCat" data-k=""><span>${label} 전체 <small>${recs.filter((x) => !isRecvPair(x)).length}</small></span><b class="won">${wonN(total)}</b></button>` +
-    cats.map(([c, v]) => `<button type="button" class="st-cat${sel === c ? " on" : ""}" data-act="stCat" data-k="${esc(c)}"><i class="st-pct" style="--c:${catVar(kind, c)}">${pct(v)}%</i><span>${catDot(kind, c)}${esc(c)}</span><b class="won">${wonN(v)}</b></button>` + (sel === c ? ccHtml : "")).join("");
+    cats.map(([c, v]) => `<button type="button" class="st-cat${sel === c ? " on" : ""}" data-act="stCat" data-k="${esc(c)}" aria-expanded="${sel === c && !!subHtml}"><i class="st-pct" style="--c:${catVar(kind, c)}">${pct(v)}%</i><span>${catDot(kind, c)}${esc(c)}</span><b class="won">${wonN(v)}</b></button>` + (sel === c ? subHtml : "")).join("");
   $("stHead").innerHTML = `<h3>${esc(sel ? sel + (ui.stCc ? " › " + ui.stCc : "") : label + " 전체")}</h3><b class="won">${wonN(stot)}</b>`;
-  $("stChip").innerHTML = `<i class="st-pct" style="--c:${sel ? catVar(kind, sel) : "var(--coral)"}">${sel ? pct(stot) : 100}%</i> ${esc(sel || "전체")} <b class="won">${won(stot)}</b>`;
-  const sum = (from, to) => { let t = 0; S.money.forEach((x) => { if ((x.kind || "expense") === kind && isWon(x) && x.date >= from && x.date <= to && (!sel || (x.cat || "기타") === sel)) t += cntAmt(x); }); return t; };
+  $("stChip").innerHTML = `<i class="st-pct" style="--c:${sel ? catVar(kind, sel) : "var(--coral)"}">${sel ? pct(stot) : 100}%</i> ${esc(sel ? sel + (ui.stCc ? " › " + ui.stCc : "") : "전체")} <b class="won">${won(stot)}</b>`;
+  const sum = (from, to) => { let t = 0; S.money.forEach((x) => { if ((x.kind || "expense") === kind && isWon(x) && x.date >= from && x.date <= to && (!sel || (x.cat || "기타") === sel) && (!ui.stCc || subOf(x) === ui.stCc)) t += cntAmt(x); }); return t; };
   let pts;
   if (p === "range") { const ms = []; for (let mm = cur.from.slice(0, 7); mm <= cur.to.slice(0, 7) && ms.length < 24; mm = shiftMonth(mm, 1)) ms.push(mm); pts = ms.map((mm) => { const v = sum(mm + "-01" < cur.from ? cur.from : mm + "-01", dayInMonth(mm, 31) > cur.to ? cur.to : dayInMonth(mm, 31)); return { lab: `${+mm.slice(5)}월`, v, on: false, tip: `${mm} ${won(v)}` }; }); }
   else pts = Array.from({ length: p === "year" ? 5 : 12 }, (_, i) => i - (p === "year" ? 4 : 11)).map((k) => { const r = stRange(p, st.anchor, k), v = sum(r.from, r.to); return { lab: r.lab, v, on: k === 0, tip: `${r.name} ${won(v)}` }; });
@@ -1702,8 +1705,9 @@ export function moneyAction(a, el, id, t) {
   if (a === "mcDay") { ui.mcDay = el.dataset.day; if (ui.mcDay.slice(0, 7) !== ui.month) ui.month = ui.mcDay.slice(0, 7); renderMoney(); if (window.matchMedia("(max-width: 1100px)").matches) $("mcDay").scrollIntoView({ behavior: "smooth", block: "nearest" }); return true; }
   if (a === "mcAdd") { const d = ui.mcDay && ui.mcDay.slice(0, 7) === ui.month ? ui.mcDay : today().slice(0, 7) === ui.month ? today() : `${ui.month}-01`; txAdd(); $("mDate").value = d; return true; }
   if (a === "stKind") { ui.stK = el.dataset.k; ui.stCat = null; renderMoney(); return true; }
-  if (a === "stCat") { ui.stCat = el.dataset.k || null; ui.stCc = null; renderMoney(); return true; }
-  if (a === "stCc") { ui.stCc = ui.stCc === el.dataset.k ? null : el.dataset.k || null; renderMoney(); return true; }   // 🏷 공통비용 펼친 줄 (냐냐)
+  if (a === "stCat") { const k = el.dataset.k || null; ui.stCat = k && k === ui.stCat && !ui.stCc ? null : k; ui.stCc = null;   // 펼친 분류를 다시 누르면 접고 전체로
+    renderMoney(); return true; }
+  if (a === "stCc") { ui.stCc = ui.stCc === el.dataset.k ? null : el.dataset.k || null; renderMoney(); return true; }   // 🏷 펼친 소분류 줄
   if (a === "stMove") { const st = stState(), d = +el.dataset.d; ui.stAt = st.p === "week" ? addDaysS(st.anchor, 7 * d) : st.p === "year" ? `${+st.anchor.slice(0, 4) + d}${st.anchor.slice(4)}` : `${shiftMonth(st.anchor.slice(0, 7), d)}-01`; renderMoney(); return true; }
   if (a === "txKind") { ui.txKind = el.dataset.k; renderMoney(); return true; }
   if (a === "txAdd") { txAdd(); return true; }
