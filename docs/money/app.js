@@ -11,6 +11,7 @@ import { mountRepeat } from "./repeat.js?v=20261229i";
 import { mountAcctSet } from "./acctset.js?v=20261229i";
 import { mountCcMigrate } from "./ccmigrate.js?v=20261021b";
 import { startVerCheck } from "../vercheck.js?v=20261022a";
+import { watchConn } from "../conn.js?v=20270102a";
 import { mountBalance } from "./balance.js?v=20261229a";
 import { mountImport } from "./import.js?v=20261021b";
 import { mountCardImport } from "./cardimport.js?v=20261229a";
@@ -286,11 +287,12 @@ function localStart() {
 // ---------- 연결 ----------
 async function firebaseStart() {
   if (LOCAL) { localStart(); return; }
+  const conn = watchConn("../check.html");   // 🔌 연결이 꼬이면 스스로 다시
   const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
   const [{ initializeApp }, rt] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-database.js")]);
   const db = rt.getDatabase(initializeApp(firebaseConfig));
   const path = (room, ...p) => rt.ref(db, [ROOT, room, ...p].join("/"));
-  rt.onValue(rt.ref(db, ".info/connected"), (snap) => { sync.connected = snap.val() === true; setSync(); });
+  rt.onValue(rt.ref(db, ".info/connected"), (snap) => { sync.connected = snap.val() === true; if (sync.connected) conn.ok(); setSync(); });
 
   const showLogin = (msg) => { $("loginView").hidden = false; $("mainView").hidden = true; $("loginMsg").textContent = msg || ""; $("loginPw").focus(); };
 

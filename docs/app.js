@@ -6,6 +6,7 @@ import { firebaseConfig } from "./firebase-config.js?v=20261020l";
 import { mountUri } from "./uri/uri.js?v=20261026e";
 import { createLinks, vocabToday, vocabStreak, isWatching, finishDays, watchPeriods, dayActivity } from "./links.js?v=20261020l";
 import { startVerCheck } from "./vercheck.js?v=20261022a";
+import { watchConn } from "./conn.js?v=20270102a";
 
 const FB_VER = "10.12.2";
 const ROOT = "nyanya";
@@ -79,12 +80,13 @@ function flattenPaths(obj, prefix = "", out = {}) {
 }
 
 async function firebaseStart() {
+  const conn = watchConn("check.html");   // 🔌 연결이 꼬이면 스스로 다시
   const base = `https://www.gstatic.com/firebasejs/${FB_VER}/`;
   const [{ initializeApp }, rt] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-database.js")]);
   const db = rt.getDatabase(initializeApp(firebaseConfig));
   const path = (room, ...p) => rt.ref(db, [ROOT, room, ...p].join("/"));
   let unsubs = [], pendingPw = null, bakTimer = null;
-  rt.onValue(rt.ref(db, ".info/connected"), (snap) => { sync.connected = snap.val() === true; setSync(); });
+  rt.onValue(rt.ref(db, ".info/connected"), (snap) => { sync.connected = snap.val() === true; if (sync.connected) conn.ok(); setSync(); });
 
   const lockScreen = (msg) => {
     unsubs.forEach((u) => u()); unsubs = []; clearInterval(bakTimer);
